@@ -1,0 +1,12 @@
+{
+  "name": "toon-boom-3d",
+  "version": "1.0.0",
+  "description": "TOON BOOM! 3D - A kid-friendly cartoon Doom-style 3D silly-blaster adventure with easy puzzles and funny weapons.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

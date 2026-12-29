@@ -1,0 +1,265 @@
+// 3 Kid-Friendly Cartoon Stages v2 — 2-Tile Wide Gates, 3 Distinct Easy Puzzles, 6 Hilarious Weapons!
+// Wall legend:
+// 0 = Open floor
+// 1 = Candy Waffle, 2 = Mint Peppermint, 3 = Toy LEGO Bricks, 4 = Sunny Wood Smiley
+// 5 = Swiss Cheese, 6 = Space Circus Tent
+// 7 = Locked Rainbow Padlock Gate (opens when puzzle is solved!)
+// 12 = Stage 2 Dynamic Toy Face Gate (snaps on Eyes/Nose/Smile and laughs open!)
+// 8 = Stage 1 Signboard, 9 = Stage 2 Signboard, 10 = Stage 3 Signboard, 11 = Gate Arrow Signpost
+
+const WEAPONS = [
+  {
+    id: 'pie',
+    key: '1',
+    name: 'Pie-Zooka',
+    emoji: '🥧',
+    cooldown: 0.34,
+    speed: 9.8,
+    damage: 34,
+    word: 'SPLAT!',
+    spread: 1,
+    splash: 1.5,
+    color: '#fffbeb',
+    tip: 'Frosts grumps blind so they stumble & splashes cream nearby!',
+  },
+  {
+    id: 'chicken',
+    key: '2',
+    name: 'Rubber Chicken',
+    emoji: '🐔',
+    cooldown: 0.24,
+    speed: 11.2,
+    damage: 25,
+    word: 'BWAWK!',
+    spread: 1,
+    bounces: 3,
+    color: '#facc15',
+    tip: 'Screaming rubber chickens bounce 3x off walls, getting faster!',
+  },
+  {
+    id: 'bubble',
+    key: '3',
+    name: 'Bubble Bazooka',
+    emoji: '🫧',
+    cooldown: 0.4,
+    speed: 7.5,
+    damage: 24,
+    word: 'BLOOP-POP!',
+    spread: 1,
+    color: '#7dd3fc',
+    tip: 'Lifts grumps into floating bubbles! Pop with another weapon for MEGA COMBO!',
+  },
+  {
+    id: 'trumpet',
+    key: '4',
+    name: 'Fart-Fetti Tuba',
+    emoji: '🎺',
+    cooldown: 0.56,
+    speed: 8.6,
+    damage: 20,
+    word: 'PFFFRT-POP!',
+    spread: 5,
+    knockback: 0.95,
+    color: '#4ade80',
+    tip: '5-cloud rainbow toot blast! Huge knockback & dizzy spinning!',
+  },
+  {
+    id: 'disco',
+    key: '5',
+    name: 'Disco Banana',
+    emoji: '🍌',
+    cooldown: 0.2,
+    speed: 12.2,
+    damage: 18,
+    word: 'BOOGIE!',
+    spread: 1,
+    color: '#f472b6',
+    tip: 'Makes grumps boogie-dance AND drops slippery 3D banana peels!',
+  },
+  {
+    id: 'squeak',
+    key: '6',
+    name: 'Squeak-o-Ray',
+    emoji: '🎈',
+    cooldown: 0.28,
+    speed: 11.8,
+    damage: 26,
+    word: 'SQUEAK!',
+    spread: 1,
+    color: '#22d3ee',
+    tip: 'Shrinks grumps into tiny squeaky bobbleheads running in circles!',
+  },
+];
+
+const STAGES = [
+  // =========================================================================
+  // STAGE 1: CANDY KINGDOM COURTYARD (Color-Order Candy Buttons + Wide Donut Courtyard)
+  // =========================================================================
+  {
+    id: 0,
+    name: 'STAGE 1: CANDY KINGDOM',
+    shortName: 'Candy Kingdom',
+    skyTop: '#38bdf8',
+    skyBottom: '#bae6fd',
+    floorA: '#fbcfe8',
+    floorB: '#fdf2f8',
+    floorGrid: '#f472b6',
+    accent: '#ec4899',
+    mascotIntro: 'Quack! Welcome to Candy Kingdom! Shoot or press F on the Candy Buttons in order: 🍓 → 🍋 → 🫐!',
+    mascotAfterPuzzle: 'YAY! The Rainbow Gate opened! Grab the 🎺 Fart-Fetti Tuba and cheer up the Grumpy Gumdrops!',
+    clearEmoji: '🍭🎉',
+    clearTitle: 'CANDY KINGDOM SAVED!',
+    clearDesc: 'Every grumpy gumdrop is floating on a happy balloon!',
+    puzzleType: 'sequence',
+    puzzlePrompt: 'Hit Candy Buttons in order: 🍓 → 🍋 → 🫐',
+    unlockWeapon: 'trumpet',
+    // Spawn cleanly facing Strawberry (#1) — never accidentally aiming at #2!
+    startPos: { x: 2.2, y: 2.2, angle: -0.22 },
+    gateTile: 7,
+    map: [
+      [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      [1, 0, 0, 0, 0, 8, 2, 2, 2, 2, 2, 1],
+      [1, 0, 0, 0, 0, 7, 0, 0, 0, 0, 2, 1],
+      [1, 0, 0, 0, 0, 7, 0, 0, 0, 0, 2, 1],
+      [1, 0, 0, 0, 0, 11, 0, 0, 0, 0, 2, 1],
+      [1, 1, 1, 1, 1, 1, 2, 0, 0, 2, 2, 1],
+      [1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1],
+      [1, 2, 0, 0, 1, 1, 0, 0, 0, 0, 2, 1],
+      [1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1],
+      [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    ],
+    // Wide arc clear of the 2-tile doorway (rows 2 & 3)!
+    puzzleSwitches: [
+      { id: 'red', x: 3.7, y: 1.55, color: '#ef4444', label: '1', displayIcon: '🍓', order: 0 },
+      { id: 'yel', x: 3.9, y: 3.0, color: '#facc15', label: '2', displayIcon: '🍋', order: 1 },
+      { id: 'blu', x: 3.7, y: 4.45, color: '#3b82f6', label: '3', displayIcon: '🫐', order: 2 },
+    ],
+    giftBox: { x: 6.5, y: 3.0, weaponId: 'trumpet', icon: '🎺' },
+    portal: { x: 2.6, y: 7.5 },
+    cupcakes: [
+      { x: 8.8, y: 2.8 },
+      { x: 8.8, y: 7.5 },
+    ],
+    enemies: [
+      { kind: 'gumdrop', name: 'Grumpy Gumdrop', x: 8.6, y: 3.2, hp: 75, color: '#a855f7', speed: 1.15, shoots: false },
+      { kind: 'gumdrop', name: 'Sour Berry', x: 8.0, y: 6.6, hp: 75, color: '#ec4899', speed: 1.2, shoots: false },
+      { kind: 'lemonbot', name: 'Lemon-Bot', x: 6.6, y: 8.1, hp: 90, color: '#facc15', speed: 1.0, shoots: true },
+      { kind: 'gumdrop', name: 'Jelly Frown', x: 4.0, y: 6.5, hp: 75, color: '#38bdf8', speed: 1.15, shoots: false },
+    ],
+  },
+
+  // =========================================================================
+  // STAGE 2: TOYBOX CASTLE (BRAND NEW PUZZLE: Build the Giggle Gate in ANY Order!)
+  // =========================================================================
+  {
+    id: 1,
+    name: 'STAGE 2: TOYBOX CASTLE',
+    shortName: 'Toybox Castle',
+    skyTop: '#60a5fa',
+    skyBottom: '#fef08a',
+    floorA: '#fed7aa',
+    floorB: '#ffedd5',
+    floorGrid: '#fb923c',
+    accent: '#f97316',
+    mascotIntro: 'Toot-toot! Build the Toy Gate\'s goofy face! Hit Eyes 👀, Nose 🔴, and Smile 😄 in ANY order!',
+    mascotAfterPuzzle: 'HAHAHA! The Giggle Gate laughed open! Grab the 🍌 Disco Banana-Ray and make the grumpy toys boogie!',
+    clearEmoji: '🧸🥁',
+    clearTitle: 'TOYBOX CASTLE CHEERED!',
+    clearDesc: 'All the toy penguins and clowns are giggling! Next stop: The Cheese Moon!',
+    puzzleType: 'any',
+    puzzlePrompt: 'Build the Giggle Gate (Any Order): 👀 Eyes • 🔴 Nose • 😄 Smile',
+    unlockWeapon: 'disco',
+    startPos: { x: 2.0, y: 4.5, angle: 0 },
+    gateTile: 12,
+    map: [
+      [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3],
+      [3, 4, 4, 4, 4, 3, 0, 0, 0, 0, 0, 3],
+      [3, 0, 0, 0, 0, 9, 0, 0, 4, 0, 0, 3],
+      [3, 0, 0, 0, 0, 12, 0, 0, 0, 0, 0, 3],
+      [3, 0, 0, 0, 0, 12, 0, 0, 0, 0, 0, 3],
+      [3, 0, 0, 0, 0, 11, 0, 0, 4, 0, 0, 3],
+      [3, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 3],
+      [3, 3, 3, 3, 3, 3, 0, 0, 0, 0, 0, 3],
+      [3, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3],
+      [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3],
+    ],
+    // 3 goofy toy face switches in a wide playroom foyer!
+    puzzleSwitches: [
+      { id: 'eyes', partKey: 'eyes', partName: 'EYES 👀', x: 3.6, y: 2.5, color: '#38bdf8', displayIcon: '👀' },
+      { id: 'nose', partKey: 'nose', partName: 'NOSE 🔴', x: 3.9, y: 4.5, color: '#ef4444', displayIcon: '🔴' },
+      { id: 'smile', partKey: 'smile', partName: 'SMILE 😄', x: 3.6, y: 6.4, color: '#facc15', displayIcon: '😄' },
+    ],
+    giftBox: { x: 6.6, y: 4.0, weaponId: 'disco', icon: '🍌' },
+    portal: { x: 2.8, y: 8.2 },
+    cupcakes: [
+      { x: 9.8, y: 2.0 },
+      { x: 9.8, y: 7.8 },
+      { x: 6.6, y: 7.8 },
+    ],
+    enemies: [
+      { kind: 'penguin', name: 'Sir Waddles', x: 8.4, y: 3.5, hp: 90, color: '#334155', speed: 1.2, shoots: false },
+      { kind: 'jackbox', name: 'Cranky Jack', x: 9.8, y: 4.5, hp: 100, color: '#fde047', speed: 1.15, shoots: true },
+      { kind: 'penguin', name: 'Grump Penguin', x: 7.6, y: 6.8, hp: 90, color: '#475569', speed: 1.2, shoots: false },
+      { kind: 'jackbox', name: 'Boing Clown', x: 9.6, y: 7.2, hp: 100, color: '#f472b6', speed: 1.1, shoots: true },
+      { kind: 'lemonbot', name: 'Toy Bot', x: 5.5, y: 8.2, hp: 95, color: '#38bdf8', speed: 1.05, shoots: true },
+    ],
+  },
+
+  // =========================================================================
+  // STAGE 3: CHEESE MOON SPACE CIRCUS (Alien Picture Match + 6th Weapon + 3-Phase Boss!)
+  // =========================================================================
+  {
+    id: 2,
+    name: 'STAGE 3: CHEESE MOON CIRCUS',
+    shortName: 'Cheese Moon',
+    skyTop: '#312e81',
+    skyBottom: '#7e22ce',
+    floorA: '#fef08a',
+    floorB: '#fde047',
+    floorGrid: '#eab308',
+    accent: '#a855f7',
+    mascotIntro: 'Blast off! Shoot the 3 Alien Switches to match the yellow label above each one: 🦆, 🍕, ⭐!',
+    mascotAfterPuzzle: 'SHOWTIME! Grab the secret 🎈 Squeak-o-Ray and cheer up KING GRUMP-A-LOT in the Big Top!',
+    clearEmoji: '🏆🌙🎉',
+    clearTitle: 'SPACE CIRCUS VICTORY!',
+    clearDesc: 'King Grump-a-Lot is laughing so hard his crown is spinning!',
+    puzzleType: 'match',
+    puzzlePrompt: 'Flip each switch to match its badge: 🦆 • 🍕 • ⭐',
+    unlockWeapon: 'squeak',
+    startPos: { x: 2.0, y: 5.0, angle: 0 },
+    gateTile: 7,
+    map: [
+      [6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6],
+      [6, 5, 5, 5, 5, 6, 0, 0, 0, 0, 0, 6],
+      [6, 5, 5, 5, 5, 6, 0, 5, 0, 5, 0, 6],
+      [6, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0, 6],
+      [6, 0, 0, 0, 0, 7, 0, 0, 0, 0, 0, 6],
+      [6, 0, 0, 0, 0, 7, 0, 0, 0, 0, 0, 6],
+      [6, 0, 0, 0, 0, 11, 0, 0, 0, 0, 0, 6],
+      [6, 5, 5, 5, 5, 6, 0, 5, 0, 5, 0, 6],
+      [6, 5, 5, 5, 5, 6, 0, 0, 0, 0, 0, 6],
+      [6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6],
+    ],
+    puzzleSwitches: [
+      { id: 'sw1', x: 3.7, y: 3.6, color: '#38bdf8', cycle: ['🍌', '🦆', '🍕', '⭐'], cycleIdx: 0, targetIcon: '🦆', displayIcon: '🍌' },
+      { id: 'sw2', x: 3.9, y: 5.0, color: '#f472b6', cycle: ['⭐', '🍌', '🍕', '🦆'], cycleIdx: 0, targetIcon: '🍕', displayIcon: '⭐' },
+      { id: 'sw3', x: 3.7, y: 6.4, color: '#facc15', cycle: ['🍕', '🦆', '🍌', '⭐'], cycleIdx: 0, targetIcon: '⭐', displayIcon: '🍕' },
+    ],
+    // Secret 6th Weapon right past the gate!
+    giftBox: { x: 6.5, y: 5.0, weaponId: 'squeak', icon: '🎈' },
+    portal: { x: 10.3, y: 5.0 },
+    cupcakes: [
+      { x: 6.8, y: 1.8 },
+      { x: 10.2, y: 1.8 },
+      { x: 6.8, y: 8.2 },
+      { x: 10.2, y: 8.2 },
+    ],
+    enemies: [
+      { kind: 'alien', name: 'Cheese Puff Alien', x: 7.8, y: 3.2, hp: 85, color: '#4ade80', speed: 1.25, shoots: false },
+      { kind: 'alien', name: 'Moon Jelly', x: 7.8, y: 6.8, hp: 85, color: '#c084fc', speed: 1.25, shoots: false },
+      { kind: 'boss', name: 'KING GRUMP-A-LOT', x: 9.4, y: 5.0, hp: 560, color: '#4ade80', speed: 1.05, shoots: true, isBoss: true },
+    ],
+  },
+];
+
+window.GAME_DATA = { WEAPONS, STAGES };
