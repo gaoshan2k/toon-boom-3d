@@ -190,6 +190,47 @@ class CartoonAudio {
     });
   }
 
+  playCritterAggro(kind) {
+    if (kind === 'pig') {
+      // Silly cartoon snort-oink!
+      this.playTone(190, 290, 0.08, 'sawtooth', 0.11);
+      this.playTone(250, 160, 0.09, 'sawtooth', 0.11, 0.08);
+    } else if (kind === 'bee') {
+      // Buzzy block-bee hum!
+      this.playTone(340, 420, 0.12, 'sawtooth', 0.07);
+      this.playTone(420, 310, 0.12, 'sawtooth', 0.07, 0.1);
+    } else if (kind === 'wolf') {
+      // Playful blocky woof!
+      this.playTone(320, 170, 0.11, 'square', 0.1);
+      this.playTone(350, 180, 0.12, 'square', 0.1, 0.13);
+    } else if (kind === 'spider') {
+      // Springy skitter-boing!
+      this.playTone(640, 980, 0.07, 'triangle', 0.11);
+      this.playTone(540, 880, 0.07, 'triangle', 0.1, 0.07);
+    } else if (kind === 'llama') {
+      // Cartoon "PTOOEY!" llama spit!
+      this.playNoise(0.11, 0.14, 1600);
+      this.playTone(520, 260, 0.1, 'sine', 0.11);
+    } else if (kind === 'creeper') {
+      // Building hiss "AH... AH..."
+      this.playNoise(0.28, 0.12, 2400);
+      this.playTone(380, 740, 0.25, 'sine', 0.08);
+    }
+  }
+
+  playCritterSneeze() {
+    // Hilarious giant cartoon "ACHOO!" puff!
+    this.playTone(680, 140, 0.22, 'sawtooth', 0.16);
+    this.playNoise(0.24, 0.2, 900);
+  }
+
+  playCritterTamed() {
+    // Happy Minecraft-style heart chime!
+    [587.33, 783.99, 987.77, 1174.66].forEach((f, i) => {
+      this.playTone(f, f * 1.03, 0.12, 'sine', 0.14, i * 0.055);
+    });
+  }
+
   playVictory() {
     const melody = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5, 1318.5, 1567.98];
     melody.forEach((f, i) => {

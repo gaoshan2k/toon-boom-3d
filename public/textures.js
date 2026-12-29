@@ -596,7 +596,244 @@ function drawCartoonEnemy(ctx, x, y, size, enemy, time) {
   ctx.restore();
 }
 
-// Draw interactive 3D props: Puzzle Switches (with 3D Target/Next Badges!), Banana Peels, Gift Boxes, Cupcakes, Rainbow Portal!
+// Minecraft-Style Blocky Cartoon Animal Critters! (Pig, Bee, Wolf, Spider, Space Llama, Sneeze-Creeper)
+function drawBlockyCritter(ctx, x, y, size, critter, time) {
+  ctx.save();
+
+  const bubbleLift = critter.bubbleTimer > 0 ? -size * (0.28 + Math.sin(time * 8) * 0.05) : 0;
+  const cheerLift = critter.cheered ? -critter.cheerFloat * size * 0.55 : 0;
+  const beeHover = critter.kind === 'bee' && !critter.cheered ? -size * (0.18 + Math.sin(time * 9 + critter.bobOffset) * 0.07) : 0;
+  const leapLift = critter.leapAir > 0 ? -Math.sin(critter.leapAir * Math.PI) * size * 0.34 : 0;
+  const hop = !critter.cheered && critter.kind !== 'bee' ? -Math.abs(Math.sin(time * (critter.critterAggro ? 11 : 5) + critter.bobOffset)) * size * 0.08 : 0;
+
+  ctx.translate(x, y + bubbleLift + cheerLift + beeHover + leapLift + hop);
+
+  const shrinkMult = critter.shrinkTimer > 0 ? 0.52 : 1.0;
+  // Creeper puffs up big & flashes while winding up "AH... AH... ACHOO!"
+  const puffMult = critter.sneezeWindup > 0 ? 1 + Math.max(0, 1.25 - critter.sneezeWindup) * 0.32 : 1.0;
+  let scaleX = shrinkMult * puffMult;
+  let scaleY = shrinkMult * (critter.hitFlash > 0 ? 0.78 : 1) * puffMult;
+  if (critter.hitFlash > 0) scaleX *= 1.22;
+
+  if (critter.discoTimer > 0) ctx.rotate(Math.sin(time * 16) * 0.22);
+  else if (critter.dizzyTimer > 0) ctx.rotate(Math.sin(time * 12) * 0.32);
+  else if (critter.slipTimer > 0) ctx.rotate(Math.sin(time * 24) * 0.85);
+  ctx.scale(scaleX, scaleY);
+
+  const r = size * 0.36;
+  const happy = critter.cheered;
+  const aggro = critter.critterAggro && !happy;
+  const lw = Math.max(3, size * 0.045);
+
+  // Floating Minecraft love hearts & party balloon when tamed/cheered!
+  if (happy) {
+    ctx.strokeStyle = '#1e1b4b';
+    ctx.lineWidth = Math.max(2, size * 0.024);
+    ctx.beginPath(); ctx.moveTo(0, -r * 0.9); ctx.lineTo(0, -r * 1.75); ctx.stroke();
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath(); ctx.ellipse(0, -r * 2.08, r * 0.38, r * 0.48, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.font = `${Math.max(14, Math.floor(size * 0.24))}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText('❤️', -r * 0.8, -r * 1.1 + Math.sin(time * 7) * 6);
+    ctx.fillText('❤️', r * 0.8, -r * 1.3 - Math.sin(time * 7) * 6);
+  }
+
+  // Ground shadow anchored firmly to the grass even when bees hover!
+  if (bubbleLift === 0 && cheerLift === 0) {
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.26)';
+    ctx.fillRect(-r * 0.85, r * 0.88 - beeHover, r * 1.7, r * 0.24);
+  }
+
+  ctx.strokeStyle = '#1e1b4b';
+  ctx.lineWidth = lw;
+  ctx.lineJoin = 'miter';
+
+  const flashWhite = critter.hitFlash > 0 || (critter.sneezeWindup > 0 && Math.floor(time * 18) % 2 === 0);
+  const discoCol = ['#f472b6', '#facc15', '#38bdf8', '#4ade80', '#c084fc'][Math.floor(time * 10) % 5];
+  const legSwing = Math.sin(time * (aggro ? 18 : 8) + critter.bobOffset) * r * 0.14;
+
+  function block(bx, by, bw, bh, fill) {
+    ctx.fillStyle = flashWhite ? '#ffffff' : (critter.discoTimer > 0 ? discoCol : fill);
+    ctx.fillRect(bx, by, bw, bh);
+    ctx.strokeRect(bx, by, bw, bh);
+  }
+
+  let eyeY = -r * 0.16;
+  let eyeSep = r * 0.36;
+
+  if (critter.kind === 'pig') {
+    // Minecraft-style chunky Pink Cube Pig!
+    block(-r * 0.72, r * 0.45 + legSwing, r * 0.36, r * 0.48, '#f472b6');
+    block(r * 0.36, r * 0.45 - legSwing, r * 0.36, r * 0.48, '#f472b6');
+    block(-r * 0.88, -r * 0.32, r * 1.76, r * 0.88, '#f9a8d4'); // boxy body
+    block(-r * 0.74, -r * 0.84, r * 1.48, r * 1.15, '#fbcfe8'); // big square pig head
+    // Square snout!
+    block(-r * 0.38, -r * 0.08, r * 0.76, r * 0.44, '#f472b6');
+    ctx.fillStyle = '#831843';
+    ctx.fillRect(-r * 0.24, r * 0.05, r * 0.14, r * 0.16);
+    ctx.fillRect(r * 0.1, r * 0.05, r * 0.14, r * 0.16);
+    eyeY = -r * 0.36;
+    eyeSep = r * 0.42;
+  } else if (critter.kind === 'bee') {
+    // Iconic chunky Minecraft Cube Bumblebee with flapping wings!
+    const wingFlap = Math.sin(time * 36) * r * 0.25;
+    ctx.fillStyle = 'rgba(224, 242, 254, 0.86)';
+    ctx.fillRect(-r * 1.15, -r * 0.95 + wingFlap, r * 0.75, r * 0.48);
+    ctx.strokeRect(-r * 1.15, -r * 0.95 + wingFlap, r * 0.75, r * 0.48);
+    ctx.fillRect(r * 0.4, -r * 0.95 - wingFlap, r * 0.75, r * 0.48);
+    ctx.strokeRect(r * 0.4, -r * 0.95 - wingFlap, r * 0.75, r * 0.48);
+    // Yellow cube body + black stripes
+    block(-r * 0.82, -r * 0.62, r * 1.64, r * 1.24, '#facc15');
+    ctx.fillStyle = '#1e1b4b';
+    ctx.fillRect(-r * 0.82, -r * 0.62, r * 0.3, r * 1.24);
+    ctx.fillRect(r * 0.52, -r * 0.62, r * 0.3, r * 1.24);
+    // Cute antennae
+    ctx.fillRect(-r * 0.35, -r * 0.94, r * 0.12, r * 0.32);
+    ctx.fillRect(r * 0.23, -r * 0.94, r * 0.12, r * 0.32);
+    eyeY = -r * 0.12;
+    eyeSep = r * 0.35;
+  } else if (critter.kind === 'wolf') {
+    // Minecraft-style Cube Wolf with pointy square ears!
+    block(-r * 0.7, r * 0.42 + legSwing, r * 0.34, r * 0.52, '#94a3b8');
+    block(r * 0.36, r * 0.42 - legSwing, r * 0.34, r * 0.52, '#94a3b8');
+    block(-r * 0.84, -r * 0.26, r * 1.68, r * 0.82, '#cbd5e1');
+    // Square ears
+    block(-r * 0.72, -r * 1.14, r * 0.34, r * 0.38, '#64748b');
+    block(r * 0.38, -r * 1.14, r * 0.34, r * 0.38, '#64748b');
+    // Cube head
+    block(-r * 0.76, -r * 0.82, r * 1.52, r * 1.1, '#e2e8f0');
+    // Red collar when tamed!
+    if (happy) block(-r * 0.78, r * 0.22, r * 1.56, r * 0.22, '#ef4444');
+    // Snout
+    block(-r * 0.32, -r * 0.05, r * 0.64, r * 0.38, '#94a3b8');
+    ctx.fillStyle = '#1e1b4b';
+    ctx.fillRect(-r * 0.14, -r * 0.02, r * 0.28, r * 0.16);
+    eyeY = -r * 0.36;
+    eyeSep = r * 0.42;
+  } else if (critter.kind === 'spider') {
+    // Blocky Minecraft Cartoon Spider with 8 wiggling cube legs!
+    for (let side = -1; side <= 1; side += 2) {
+      for (let i = 0; i < 3; i++) {
+        const w = Math.sin(time * 18 + i * 1.4) * r * 0.14;
+        ctx.strokeStyle = '#1e1b4b';
+        ctx.lineWidth = Math.max(4, size * 0.06);
+        ctx.beginPath();
+        ctx.moveTo(side * r * 0.6, -r * 0.1 + i * r * 0.22);
+        ctx.lineTo(side * r * 1.25, r * 0.15 + i * r * 0.24 + w);
+        ctx.stroke();
+      }
+    }
+    ctx.lineWidth = lw;
+    block(-r * 0.86, -r * 0.48, r * 1.72, r * 1.02, '#4c1d95');
+    block(-r * 0.68, -r * 0.64, r * 1.36, r * 0.96, '#6d28d9');
+    eyeY = -r * 0.2;
+    eyeSep = r * 0.34;
+  } else if (critter.kind === 'llama') {
+    // Minecraft Spitty Space-Llama with tall cube neck + space helmet visor!
+    block(-r * 0.66, r * 0.4 + legSwing, r * 0.32, r * 0.56, '#fde68a');
+    block(r * 0.34, r * 0.4 - legSwing, r * 0.32, r * 0.56, '#fde68a');
+    block(-r * 0.8, -r * 0.18, r * 1.6, r * 0.72, '#fef3c7');
+    // Colorful space saddle blanket!
+    block(-r * 0.74, -r * 0.14, r * 1.48, r * 0.45, '#a855f7');
+    // Tall blocky llama neck + head + long ears
+    block(-r * 0.44, -r * 1.12, r * 0.88, r * 1.05, '#fef3c7');
+    block(-r * 0.42, -r * 1.5, r * 0.26, r * 0.42, '#fde68a');
+    block(r * 0.16, -r * 1.5, r * 0.26, r * 0.42, '#fde68a');
+    // Transparent space bubble helmet around llama head!
+    ctx.fillStyle = 'rgba(125, 211, 252, 0.28)';
+    ctx.beginPath(); ctx.arc(0, -r * 0.78, r * 0.66, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    eyeY = -r * 0.84;
+    eyeSep = r * 0.24;
+  } else {
+    // Blocky Sneeze-Creeper! Cute chunky green voxel creeper with a tissue/runny nose!
+    block(-r * 0.64, r * 0.46 + legSwing, r * 0.46, r * 0.48, '#16a34a');
+    block(r * 0.18, r * 0.46 - legSwing, r * 0.46, r * 0.48, '#16a34a');
+    block(-r * 0.54, -r * 0.24, r * 1.08, r * 0.78, '#22c55e'); // tall cube torso
+    block(-r * 0.72, -r * 1.08, r * 1.44, r * 0.94, '#4ade80'); // iconic square creeper head
+    // Iconic pixelated creeper frown (or big giggle smile when happy!)
+    ctx.fillStyle = '#1e1b4b';
+    if (!happy) {
+      ctx.fillRect(-r * 0.22, -r * 0.56, r * 0.44, r * 0.22);
+      ctx.fillRect(-r * 0.36, -r * 0.42, r * 0.2, r * 0.24);
+      ctx.fillRect(r * 0.16, -r * 0.42, r * 0.2, r * 0.24);
+    } else {
+      ctx.fillStyle = '#fb7185';
+      ctx.beginPath(); ctx.arc(0, -r * 0.44, r * 0.26, 0, Math.PI); ctx.fill(); ctx.stroke();
+    }
+    // Cute sniffle bubble if winding up sneeze!
+    if (critter.sneezeWindup > 0) {
+      ctx.fillStyle = '#bae6fd';
+      ctx.beginPath(); ctx.arc(r * 0.26, -r * 0.44, r * 0.22, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    eyeY = -r * 0.76;
+    eyeSep = r * 0.34;
+  }
+
+  // Blocky Pixel-Style Cartoon Eyes (turn glowing red when aggroed, like Minecraft bees/wolves!)
+  const eSize = r * 0.28;
+  ctx.fillStyle = aggro ? '#ef4444' : '#ffffff';
+  ctx.fillRect(-eyeSep - eSize / 2, eyeY - eSize / 2, eSize, eSize);
+  ctx.strokeRect(-eyeSep - eSize / 2, eyeY - eSize / 2, eSize, eSize);
+  ctx.fillRect(eyeSep - eSize / 2, eyeY - eSize / 2, eSize, eSize);
+  ctx.strokeRect(eyeSep - eSize / 2, eyeY - eSize / 2, eSize, eSize);
+
+  ctx.fillStyle = '#1e1b4b';
+  ctx.fillRect(-eyeSep - eSize * 0.2, eyeY - eSize * 0.2, eSize * 0.45, eSize * 0.45);
+  ctx.fillRect(eyeSep - eSize * 0.2, eyeY - eSize * 0.2, eSize * 0.45, eSize * 0.45);
+
+  // Extra spider eyes!
+  if (critter.kind === 'spider') {
+    ctx.fillStyle = '#f43f5e';
+    ctx.fillRect(-r * 0.16, eyeY - r * 0.22, r * 0.12, r * 0.12);
+    ctx.fillRect(r * 0.04, eyeY - r * 0.22, r * 0.12, r * 0.12);
+  }
+
+  // Frosting blindfold splat
+  if (critter.frostedTimer > 0 && !happy) {
+    ctx.fillStyle = 'rgba(255, 251, 235, 0.96)';
+    ctx.strokeStyle = '#f472b6';
+    ctx.lineWidth = Math.max(2, size * 0.025);
+    ctx.beginPath();
+    ctx.arc(-eyeSep, eyeY, r * 0.3, 0, Math.PI * 2);
+    ctx.arc(eyeSep, eyeY, r * 0.3, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+  }
+
+  // Floating soap bubble trap
+  if (critter.bubbleTimer > 0 && !happy) {
+    ctx.fillStyle = 'rgba(125, 211, 252, 0.38)';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = Math.max(3, size * 0.045);
+    ctx.beginPath(); ctx.arc(0, -r * 0.1, r * 1.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+
+  // Dizzy / Disco stars
+  if (critter.dizzyTimer > 0 || critter.discoTimer > 0) {
+    for (let i = 0; i < 3; i++) {
+      const ang = time * 6.5 + (i * Math.PI * 2) / 3;
+      ctx.fillStyle = i % 2 === 0 ? '#fde047' : '#f472b6';
+      ctx.font = `bold ${Math.max(12, Math.floor(size * 0.18))}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText(critter.discoTimer > 0 ? '🎵' : '★', Math.cos(ang) * r * 0.9, -r * 1.25 + Math.sin(ang) * r * 0.2);
+    }
+  }
+
+  // Cheerful health bar if damaged
+  if (!happy && critter.hp < critter.maxHp) {
+    const bw = r * 1.4;
+    const bh = Math.max(5, size * 0.065);
+    ctx.fillStyle = '#1e1b4b';
+    ctx.fillRect(-bw / 2 - 2, -r * 1.55 - 2, bw + 4, bh + 4);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(-bw / 2, -r * 1.55, bw, bh);
+    ctx.fillStyle = '#fb923c';
+    ctx.fillRect(-bw / 2, -r * 1.55, bw * Math.max(0, critter.hp / critter.maxHp), bh);
+  }
+
+  ctx.restore();
+}
+
+// Draw interactive & scenic open-world 3D props: Switches, Trees, Lollipops, Moon Mushrooms, Banana Peels, Gift Boxes, Cupcakes, Portal!
 function drawCartoonProp(ctx, x, y, size, prop, time) {
   ctx.save();
   ctx.translate(x, y);
@@ -606,7 +843,6 @@ function drawCartoonProp(ctx, x, y, size, prop, time) {
     ctx.strokeStyle = '#1e1b4b';
     ctx.lineWidth = Math.max(3, size * 0.045);
 
-    // Base pedestal
     ctx.fillStyle = '#e2e8f0';
     ctx.beginPath();
     ctx.roundRect(-r * 0.65, r * 0.05, r * 1.3, r * 0.95, r * 0.2);
@@ -621,20 +857,17 @@ function drawCartoonProp(ctx, x, y, size, prop, time) {
       ctx.beginPath(); ctx.arc(0, -r * 0.25, r * 1.18 * pulse, 0, Math.PI * 2); ctx.fill();
     }
 
-    // Button dome
     ctx.fillStyle = prop.activated ? '#4ade80' : (prop.color || '#ef4444');
     ctx.beginPath();
     ctx.arc(0, -r * 0.25, r * 0.74, 0, Math.PI * 2);
     ctx.fill(); ctx.stroke();
 
-    // Big crisp icon on button
     ctx.font = `bold ${Math.max(16, Math.floor(size * 0.32))}px sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#1e1b4b';
     ctx.fillText(prop.activated ? '✅' : (prop.displayIcon || prop.label || '!'), 0, -r * 0.22);
 
-    // 3D Floating Helper Badge ABOVE the switch!
     if (!prop.activated) {
       const floatY = -r * 1.42 + Math.sin(time * 7) * r * 0.1;
       let badgeText = '';
@@ -662,8 +895,40 @@ function drawCartoonProp(ctx, x, y, size, prop, time) {
         ctx.fillText(badgeText, 0, floatY + 1);
       }
     }
+  } else if (prop.kind === 'lollipop') {
+    // Giant open-world Candy Lollipop Tree!
+    ctx.strokeStyle = '#1e1b4b'; ctx.lineWidth = Math.max(3, size * 0.04);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(-r * 0.14, -r * 0.3, r * 0.28, r * 1.4);
+    ctx.strokeRect(-r * 0.14, -r * 0.3, r * 0.28, r * 1.4);
+    ctx.fillStyle = prop.color || '#f472b6';
+    ctx.beginPath(); ctx.arc(0, -r * 0.65, r * 0.72, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(2, size * 0.032);
+    ctx.beginPath(); ctx.arc(0, -r * 0.65, r * 0.42, 0, Math.PI * 1.5); ctx.stroke();
+  } else if (prop.kind === 'toytree') {
+    // Chunky Minecraft-style Blocky Toy Tree!
+    ctx.strokeStyle = '#1e1b4b'; ctx.lineWidth = Math.max(3, size * 0.04);
+    ctx.fillStyle = '#b45309';
+    ctx.fillRect(-r * 0.26, -r * 0.1, r * 0.52, r * 1.2);
+    ctx.strokeRect(-r * 0.26, -r * 0.1, r * 0.52, r * 1.2);
+    ctx.fillStyle = '#22c55e';
+    ctx.fillRect(-r * 0.85, -r * 0.75, r * 1.7, r * 0.78);
+    ctx.strokeRect(-r * 0.85, -r * 0.75, r * 1.7, r * 0.78);
+    ctx.fillStyle = '#4ade80';
+    ctx.fillRect(-r * 0.58, -r * 1.28, r * 1.16, r * 0.58);
+    ctx.strokeRect(-r * 0.58, -r * 1.28, r * 1.16, r * 0.58);
+  } else if (prop.kind === 'moonshroom') {
+    // Glowing Space Cheese-Moon Mushroom!
+    ctx.strokeStyle = '#1e1b4b'; ctx.lineWidth = Math.max(3, size * 0.04);
+    ctx.fillStyle = '#fef9c3';
+    ctx.fillRect(-r * 0.25, 0, r * 0.5, r * 1.05);
+    ctx.strokeRect(-r * 0.25, 0, r * 0.5, r * 1.05);
+    ctx.fillStyle = prop.color || '#c084fc';
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.82, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fde047';
+    ctx.beginPath(); ctx.arc(-r * 0.32, -r * 0.35, r * 0.14, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(r * 0.24, -r * 0.45, r * 0.16, 0, Math.PI * 2); ctx.fill();
   } else if (prop.kind === 'peel') {
-    // Slippery 3D Banana Peel on the floor!
     ctx.translate(0, r * 0.72);
     ctx.strokeStyle = '#1e1b4b'; ctx.lineWidth = Math.max(2, size * 0.045);
     ctx.fillStyle = '#facc15';
@@ -717,13 +982,13 @@ function drawCartoonProp(ctx, x, y, size, prop, time) {
     ctx.fillStyle = '#ffffff';
     ctx.font = `900 ${Math.max(12, Math.floor(size * 0.17))}px "Trebuchet MS", sans-serif`;
     ctx.textAlign = 'center';
-    ctx.fillText(prop.unlocked ? 'EXIT! 🌈' : 'CHEER ALL!', 0, 5);
+    ctx.fillText(prop.unlocked ? 'EXIT! 🌈' : 'CHEER GRUMPS!', 0, 5);
   }
 
   ctx.restore();
 }
 
-// Bigger, bolder, high-contrast cartoon 3D projectiles for all 6 weapons + enemy puffs!
+// Bigger, bolder, high-contrast cartoon 3D projectiles for all 6 weapons + enemy puffs + llama spit!
 function drawProjectile(ctx, x, y, size, proj, time) {
   ctx.save();
   ctx.translate(x, y);
@@ -760,7 +1025,6 @@ function drawProjectile(ctx, x, y, size, proj, time) {
     ctx.fillStyle = 'rgba(244, 114, 182, 0.65)';
     ctx.beginPath(); ctx.arc(-r * 0.42, -r * 0.42, r * 0.34, 0, Math.PI * 2); ctx.fill();
   } else if (proj.kind === 'trumpet') {
-    // Bold bright green toot-cloud with rainbow sparkles!
     ctx.fillStyle = '#4ade80';
     ctx.beginPath();
     ctx.arc(-r * 0.48, 0, r * 0.72, 0, Math.PI * 2);
@@ -772,7 +1036,6 @@ function drawProjectile(ctx, x, y, size, proj, time) {
     ctx.fillStyle = '#f472b6';
     ctx.beginPath(); ctx.arc(r * 0.3, -r * 0.2, r * 0.18, 0, Math.PI * 2); ctx.fill();
   } else if (proj.kind === 'disco') {
-    // Custom cel-shaded glowing Disco Banana!
     ctx.rotate(time * 14);
     ctx.fillStyle = '#f472b6';
     ctx.beginPath(); ctx.arc(0, 0, r * 1.15, 0, Math.PI * 2); ctx.fill();
@@ -783,15 +1046,21 @@ function drawProjectile(ctx, x, y, size, proj, time) {
     ctx.closePath();
     ctx.fill(); ctx.stroke();
   } else if (proj.kind === 'squeak') {
-    // Expanding neon pink/cyan sonic shrink rings!
     ctx.strokeStyle = '#1e1b4b'; ctx.lineWidth = Math.max(4, r * 0.25);
     ctx.beginPath(); ctx.arc(0, 0, r * 1.1, 0, Math.PI * 2); ctx.stroke();
     ctx.strokeStyle = '#f472b6'; ctx.lineWidth = Math.max(3, r * 0.18);
     ctx.beginPath(); ctx.arc(0, 0, r * 1.1, 0, Math.PI * 2); ctx.stroke();
     ctx.fillStyle = '#fde047';
     ctx.beginPath(); ctx.arc(0, 0, r * 0.45, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  } else if (proj.kind === 'spit') {
+    // Funny white llama cartoon bubble-spit glob!
+    ctx.fillStyle = '#e0f2fe';
+    ctx.beginPath();
+    ctx.arc(-r * 0.35, 0, r * 0.55, 0, Math.PI * 2);
+    ctx.arc(r * 0.3, -r * 0.1, r * 0.65, 0, Math.PI * 2);
+    ctx.arc(0, r * 0.25, r * 0.5, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
   } else {
-    // Slow dodgeable enemy grumpy puff / sour lemon!
     ctx.fillStyle = '#facc15';
     ctx.beginPath(); ctx.arc(0, 0, r * 0.95, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#1e1b4b';
@@ -948,6 +1217,7 @@ window.CartoonArt = {
   buildWallTextures,
   paintToyFaceGate,
   drawCartoonEnemy,
+  drawBlockyCritter,
   drawCartoonProp,
   drawProjectile,
   drawWeaponViewmodel,

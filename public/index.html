@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TOON BOOM! 3D — Silly Cartoon Blaster</title>
+  <title>TOON BOOM! 3D — Open-World Cartoon Blaster</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
@@ -13,13 +13,14 @@
 
     <!-- Comic HUD Overlay (shown during play) -->
     <div id="hud" class="hidden">
-      <!-- Top Left: Stage & Objective -->
+      <!-- Top Left: Stage, Objective & Open-World Compass -->
       <div class="hud-top-left">
-        <div class="comic-badge stage-badge" id="stage-badge">STAGE 1: CANDY KINGDOM</div>
+        <div class="comic-badge stage-badge" id="stage-badge">STAGE 1: CANDY MEADOWS</div>
         <div class="comic-panel objective-panel" id="objective-box">
           <div class="objective-title" id="objective-title">🧩 PUZZLE FIRST!</div>
           <div class="objective-text" id="objective-text">Blast or press buttons: 🍓 → 🍋 → 🫐</div>
           <div class="puzzle-dots" id="puzzle-dots"></div>
+          <div class="compass-row" id="compass-row">🧭 Target: ⬆️ Straight Ahead</div>
         </div>
         <div class="mascot-bubble hidden" id="mascot-bubble">
           <span class="mascot-face" id="mascot-face">🦆</span>
@@ -35,11 +36,11 @@
         </div>
       </div>
 
-      <!-- Top Right: Cartoon Minimap & Controls -->
+      <!-- Top Right: Larger Open-World Easy Map & Controls -->
       <div class="hud-top-right">
         <div class="minimap-frame">
-          <canvas id="minimap-canvas" width="148" height="148"></canvas>
-          <div class="minimap-label">EASY MAP</div>
+          <canvas id="minimap-canvas" width="176" height="144"></canvas>
+          <div class="minimap-label">OPEN WORLD MAP</div>
         </div>
         <div class="hud-mini-btns">
           <button id="btn-sound" class="mini-btn" title="Toggle Sound (M)">🔊</button>
@@ -59,12 +60,13 @@
 
       <!-- Bottom HUD Bar -->
       <div class="hud-bottom">
-        <!-- Giggle Hearts & Score -->
+        <!-- Giggle Hearts, Score, Grumps & Blocky Critters Tamed -->
         <div class="comic-panel stats-panel">
           <div class="hearts-row" id="hearts-row">❤️❤️❤️❤️❤️</div>
           <div class="score-row">
             <span>⭐ <b id="score-val">0</b></span>
             <span>😄 <b id="cheered-val">0/0</b></span>
+            <span title="Blocky Animal Critters Tamed!">🐾 <b id="critters-val">0/0</b></span>
           </div>
         </div>
 
@@ -73,7 +75,7 @@
 
         <!-- Quick Controls Tip -->
         <div class="comic-panel controls-tip">
-          <div><b>WASD</b> Move • <b>Q/E</b> or <b>←/→</b> Turn</div>
+          <div><b>WASD</b> Walk • <b>Shift</b> Zoomies! • <b>Q/E</b> Turn</div>
           <div><b>Click / Space</b> Blast! • <b>F</b> Switch</div>
           <div><b>1–6</b> Silly Weapons • <b>P</b> Pause</div>
         </div>
@@ -83,11 +85,12 @@
     <!-- Title Screen Overlay -->
     <div id="title-screen" class="overlay-screen">
       <div class="title-card">
-        <div class="title-pill">🎈 KID-FRIENDLY 3D CARTOON ADVENTURE 🎈</div>
+        <div class="title-pill">🌍 OPEN-WORLD CARTOON + BLOCKY CRITTERS UPDATE! 🐷🐝🐺🦙</div>
         <h1 class="game-logo">TOON BOOM! <span>3D</span></h1>
         <p class="subtitle">
-          Oh no! <b>King Grump-a-Lot</b> turned Candy Kingdom, Toybox Castle, and the Cheese Moon into Grumpy Zones!
-          Solve easy puzzles first, collect 6 hilarious weapons, and blast everyone back into giggles!
+          Explore <b>3 giant open-world cartoon playgrounds</b>! Solve easy puzzles first, dodge &amp; tame wild
+          <b>blocky animal critters</b> (charging Pigs, Buzzy Bees, Cube Wolves, Bouncy Spiders, Spitty Llamas &amp; Sneeze-Creepers!),
+          and blast <b>King Grump-a-Lot</b> into giggles!
         </p>
 
         <div class="weapon-preview-strip">
@@ -100,16 +103,16 @@
         </div>
 
         <div class="stage-picker">
-          <span class="picker-label">Pick Starting Stage:</span>
+          <span class="picker-label">Pick Open-World Stage:</span>
           <div class="stage-pills" id="stage-pills">
-            <button class="stage-pill active" data-stage="0">1. 🍭 Candy Kingdom</button>
-            <button class="stage-pill" data-stage="1">2. 🧸 Toybox Castle</button>
-            <button class="stage-pill" data-stage="2">3. 🌙 Cheese Moon</button>
+            <button class="stage-pill active" data-stage="0">1. 🍭 Candy Meadows</button>
+            <button class="stage-pill" data-stage="1">2. 🧸 Toybox Valley</button>
+            <button class="stage-pill" data-stage="2">3. 🌙 Cheese Moon Craters</button>
           </div>
         </div>
 
         <div class="title-actions">
-          <button id="btn-play" class="big-play-btn">🚀 PLAY NOW!</button>
+          <button id="btn-play" class="big-play-btn">🚀 PLAY OPEN WORLD!</button>
           <label class="toggle-chip" title="Unlock all 6 silly weapons right away from Stage 1">
             <input type="checkbox" id="chk-all-weapons" />
             <span>🎁 All 6 Funny Weapons Unlocked!</span>
@@ -117,10 +120,10 @@
         </div>
 
         <div class="controls-grid">
-          <div><b>W A S D</b> / <b>↑ ↓</b>: Walk • <b>Q E</b> / <b>← →</b>: Turn</div>
+          <div><b>W A S D</b> / <b>↑ ↓</b>: Walk • <b>Shift</b>: Zoomies Sprint!</div>
+          <div><b>Q E</b> / <b>← →</b> or <b>Mouse/Drag</b>: Look Around</div>
           <div><b>Click</b> or <b>Space</b>: Blast! • <b>F</b>: Press Switch</div>
-          <div><b>Mouse Look</b>: Click or Drag screen (ESC frees mouse)</div>
-          <div><b>1 – 6</b>: Switch Funny Weapons • <b>P</b>: Pause • <b>H</b>: Hint</div>
+          <div><b>1 – 6</b>: Funny Weapons • <b>P</b>: Pause • <b>H</b>: Hint</div>
         </div>
       </div>
     </div>
@@ -132,7 +135,7 @@
         <h2 id="clear-title">STAGE 1 CLEARED!</h2>
         <p id="clear-desc">Every grumpy gumdrop is giggling again!</p>
         <div class="clear-stats" id="clear-stats"></div>
-        <button id="btn-next-stage" class="big-play-btn">NEXT STAGE ➡️</button>
+        <button id="btn-next-stage" class="big-play-btn">NEXT OPEN WORLD ➡️</button>
       </div>
     </div>
 
@@ -141,7 +144,7 @@
       <div class="modal-card victory-card bounce-in">
         <div class="modal-emoji">🏆🕺🎉</div>
         <h2>MEGA GIGGLE VICTORY!</h2>
-        <p>King Grump-a-Lot is doing the Banana Boogie! You saved all 3 cartoon worlds!</p>
+        <p>King Grump-a-Lot is doing the Banana Boogie and all the blocky critters are happy pals! You saved all 3 open worlds!</p>
         <div class="clear-stats" id="victory-stats"></div>
         <button id="btn-play-again" class="big-play-btn">🔄 PLAY AGAIN!</button>
       </div>
@@ -166,7 +169,7 @@
       <div class="modal-card">
         <div class="modal-emoji">☁️😴🧃</div>
         <h2>OOPS! NAP TIME!</h2>
-        <p>Too many grumpy bonks! Grab a fresh juice box and hop right back into this stage!</p>
+        <p>Too many goofy bonks! Grab a fresh juice box and hop right back into this open world!</p>
         <div class="modal-btn-row">
           <button id="btn-retry-stage" class="big-play-btn">🧃 RETRY STAGE!</button>
           <button id="btn-nap-title" class="secondary-btn">🏠 Title Screen</button>
