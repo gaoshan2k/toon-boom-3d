@@ -146,9 +146,12 @@ const STAGES = [
     portal: { x: 19.2, y: 8.5 },
     scenicProps: [
       { kind: 'lollipop', x: 8.5, y: 6.2, color: '#f472b6' },
+      { kind: 'balloon', x: 11.0, y: 4.8 },
       { kind: 'lollipop', x: 13.5, y: 3.5, color: '#38bdf8' },
+      { kind: 'balloon', x: 15.8, y: 8.5 },
       { kind: 'lollipop', x: 14.5, y: 13.5, color: '#facc15' },
       { kind: 'lollipop', x: 18.8, y: 5.5, color: '#a855f7' },
+      { kind: 'balloon', x: 10.5, y: 14.5 },
       { kind: 'lollipop', x: 18.8, y: 11.5, color: '#4ade80' },
       { kind: 'lollipop', x: 4.5, y: 3.5, color: '#fb7185' },
       { kind: 'lollipop', x: 4.5, y: 14.2, color: '#f59e0b' },
@@ -228,11 +231,14 @@ const STAGES = [
     portal: { x: 19.2, y: 8.5 },
     scenicProps: [
       { kind: 'toytree', x: 9.0, y: 6.2 },
+      { kind: 'windmill', x: 11.5, y: 5.5 },
       { kind: 'toytree', x: 13.5, y: 3.0 },
+      { kind: 'windmill', x: 16.5, y: 11.0 },
+      { kind: 'balloon', x: 15.5, y: 6.5 },
       { kind: 'toytree', x: 14.5, y: 14.5 },
       { kind: 'toytree', x: 18.8, y: 5.0 },
       { kind: 'toytree', x: 18.8, y: 12.2 },
-      { kind: 'toytree', x: 4.5, y: 3.2 },
+      { kind: 'windmill', x: 4.5, y: 3.2 },
       { kind: 'toytree', x: 4.5, y: 14.5 },
     ],
     cupcakes: [

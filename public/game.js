@@ -5,10 +5,11 @@
   const miniCanvas = document.getElementById('minimap-canvas');
   const miniCtx = miniCanvas.getContext('2d');
 
-  // Dynamic full-bleed viewport matching window aspect ratio
+  // Dynamic full-bleed viewport matching window aspect ratio + wide airy 86-deg FOV!
   let W = 1066;
   const H = 600;
-  const FOV = Math.PI / 3;
+  const FOV = (86 * Math.PI) / 180;
+  const WALL_SCALE = H * 0.72;
   const NUM_RAYS = 360;
   let STRIP_W = W / NUM_RAYS;
 
@@ -1282,52 +1283,223 @@
     }
   }
 
-  // ===== OPEN-WORLD CARTOON 3D RENDERER =====
+  // ===== LIVELY OPEN-WORLD CARTOON 3D RENDERER (Wide 86-deg FOV + Animated Parallax Skies!) =====
   function drawSkyAndPerspectiveFloor() {
-    const skyGrad = ctx.createLinearGradient(0, 0, 0, H / 2);
+    const horizonY = H * 0.5;
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
     skyGrad.addColorStop(0, stage.skyTop);
     skyGrad.addColorStop(1, stage.skyBottom);
     ctx.fillStyle = skyGrad;
-    ctx.fillRect(0, 0, W, H / 2);
+    ctx.fillRect(0, 0, W, horizonY);
 
-    const angleShift = ((player.angle / (Math.PI * 2)) * W * 2) % W;
-    if (stageIndex === 2) {
-      ctx.fillStyle = '#fef08a';
-      for (let i = 0; i < 32; i++) {
-        const sx = ((i * 97 - angleShift) % W + W) % W;
-        const sy = 22 + ((i * 43) % (H * 0.36));
-        ctx.beginPath(); ctx.arc(sx, sy, 2 + (i % 3), 0, Math.PI * 2); ctx.fill();
-      }
-      const px = ((460 - angleShift) % W + W) % W;
-      ctx.fillStyle = '#f472b6';
-      ctx.beginPath(); ctx.arc(px, 95, 36, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#fde047'; ctx.lineWidth = 6;
-      ctx.beginPath(); ctx.ellipse(px, 95, 62, 14, -0.22, 0, Math.PI * 2); ctx.stroke();
-    } else {
-      const sunX = ((380 - angleShift) % W + W) % W;
-      ctx.fillStyle = '#fde047';
-      ctx.strokeStyle = '#1e1b4b'; ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.arc(sunX, 76, 36, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#1e1b4b';
-      ctx.beginPath(); ctx.arc(sunX - 10, 71, 3.5, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(sunX + 10, 71, 3.5, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(sunX, 77, 10, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+    // Smooth panoramic wrap shift based on look angle
+    const wrapW = W * 1.8;
+    const shift = (((player.angle / (Math.PI * 2)) * wrapW) % wrapW + wrapW) % wrapW;
+    const wrapX = (base) => ((base - shift) % wrapW + wrapW) % wrapW - wrapW * 0.15;
 
-      for (let i = 0; i < 6; i++) {
-        const cx = ((i * 215 + time * 8 - angleShift) % (W + 180) + (W + 180)) % (W + 180) - 90;
-        const cy = 62 + (i % 3) * 44;
-        ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    if (stageIndex === 0) {
+      // === STAGE 1: CANDY MEADOWS — Rainbow, Rotating Sunbeams, Rolling Pastel Hills, Smiling Clouds & Butterflies! ===
+      // Giant Shimmering Rainbow Arc!
+      const rbX = wrapX(wrapW * 0.42);
+      const rbCols = ['rgba(244,63,94,0.45)', 'rgba(251,146,60,0.45)', 'rgba(250,204,21,0.45)', 'rgba(74,222,128,0.45)', 'rgba(56,189,248,0.45)', 'rgba(192,132,252,0.45)'];
+      rbCols.forEach((col, i) => {
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 10;
         ctx.beginPath();
-        ctx.arc(cx, cy, 24, 0, Math.PI * 2);
-        ctx.arc(cx + 22, cy - 8, 28, 0, Math.PI * 2);
-        ctx.arc(cx + 48, cy, 22, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.arc(rbX, horizonY + 12, 210 - i * 10, Math.PI, 0);
+        ctx.stroke();
+      });
+
+      // Smiling Sun with Rotating Golden Sunbeams!
+      const sunX = wrapX(wrapW * 0.22);
+      const sunY = 74;
+      ctx.save();
+      ctx.translate(sunX, sunY);
+      ctx.rotate(time * 0.45);
+      ctx.fillStyle = 'rgba(253, 224, 71, 0.45)';
+      for (let i = 0; i < 12; i++) {
+        ctx.rotate(Math.PI / 6);
+        ctx.beginPath(); ctx.moveTo(-6, -34); ctx.lineTo(0, -64); ctx.lineTo(6, -34); ctx.closePath(); ctx.fill();
       }
+      ctx.restore();
+      ctx.fillStyle = '#fde047';
+      ctx.strokeStyle = '#1e1b4b'; ctx.lineWidth = 3.5;
+      ctx.beginPath(); ctx.arc(sunX, sunY, 31, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#1e1b4b';
+      ctx.beginPath(); ctx.arc(sunX - 9, sunY - 4, 3.2, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(sunX + 9, sunY - 4, 3.2, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(sunX, sunY + 2, 9, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+
+      // Distant Rolling Candy Hills & Cupcake Peaks along Horizon!
+      ctx.fillStyle = '#f9a8d4';
+      ctx.beginPath(); ctx.moveTo(0, horizonY);
+      for (let x = 0; x <= W + 40; x += 28) {
+        const hy = horizonY - 34 - Math.sin((x + shift * 0.6) * 0.008) * 26 - Math.cos((x + shift * 0.6) * 0.017) * 14;
+        ctx.lineTo(x, hy);
+      }
+      ctx.lineTo(W, horizonY); ctx.closePath(); ctx.fill();
+
+      ctx.fillStyle = '#86efac';
+      ctx.beginPath(); ctx.moveTo(0, horizonY);
+      for (let x = 0; x <= W + 40; x += 24) {
+        const hy = horizonY - 14 - Math.sin((x + shift * 0.9) * 0.012 + 1.2) * 16;
+        ctx.lineTo(x, hy);
+      }
+      ctx.lineTo(W, horizonY); ctx.closePath(); ctx.fill();
+
+      // Drifting Smiling Fluffy Clouds!
+      for (let i = 0; i < 8; i++) {
+        const cx = wrapX(i * (wrapW / 8) + time * 14);
+        const cy = 54 + (i % 3) * 42 + Math.sin(time * 2 + i) * 4;
+        ctx.fillStyle = 'rgba(255,255,255,0.94)';
+        ctx.beginPath();
+        ctx.arc(cx, cy, 20, 0, Math.PI * 2);
+        ctx.arc(cx + 19, cy - 8, 24, 0, Math.PI * 2);
+        ctx.arc(cx + 42, cy, 19, 0, Math.PI * 2);
+        ctx.fill();
+        // Tiny cheerful cloud face on every other cloud!
+        if (i % 2 === 0) {
+          ctx.fillStyle = '#64748b';
+          ctx.beginPath(); ctx.arc(cx + 14, cy - 4, 2, 0, Math.PI * 2); ctx.arc(cx + 26, cy - 4, 2, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+
+      // Animated Flapping Pastel Butterflies zipping through the sky!
+      const bCols = ['#f472b6', '#facc15', '#38bdf8', '#c084fc'];
+      for (let i = 0; i < 6; i++) {
+        const bx = wrapX(i * 310 + time * (42 + i * 7));
+        const by = 110 + (i % 3) * 45 + Math.sin(time * 4.5 + i * 2) * 18;
+        const wing = 4 + Math.abs(Math.sin(time * 16 + i)) * 9;
+        ctx.fillStyle = bCols[i % bCols.length];
+        ctx.strokeStyle = '#1e1b4b'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.ellipse(bx - 6, by, 7, wing, -0.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(bx + 6, by, 7, wing, 0.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+    } else if (stageIndex === 1) {
+      // === STAGE 2: TOYBOX VALLEY — Live Spinning Ferris Wheel, Hot-Air Balloons, Paper Airplanes & Toy Castle Hills! ===
+      // Distant Toy Hills
+      ctx.fillStyle = '#93c5fd';
+      ctx.beginPath(); ctx.moveTo(0, horizonY);
+      for (let x = 0; x <= W + 40; x += 28) {
+        const hy = horizonY - 30 - Math.sin((x + shift * 0.55) * 0.009) * 24;
+        ctx.lineTo(x, hy);
+      }
+      ctx.lineTo(W, horizonY); ctx.closePath(); ctx.fill();
+
+      // LIVE SPINNING CARTOON FERRIS WHEEL on the horizon!
+      const fwX = wrapX(wrapW * 0.38);
+      const fwY = horizonY - 82;
+      const fwR = 64;
+      ctx.strokeStyle = '#1e1b4b'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(fwX - 28, horizonY); ctx.lineTo(fwX, fwY); ctx.lineTo(fwX + 28, horizonY); ctx.stroke();
+      ctx.strokeStyle = '#fb7185'; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.arc(fwX, fwY, fwR, 0, Math.PI * 2); ctx.stroke();
+      const podCols = ['#facc15', '#38bdf8', '#4ade80', '#f472b6', '#a855f7', '#fb923c'];
+      for (let p = 0; p < 6; p++) {
+        const pa = time * 0.65 + (p * Math.PI * 2) / 6;
+        const px = fwX + Math.cos(pa) * fwR;
+        const py = fwY + Math.sin(pa) * fwR;
+        ctx.strokeStyle = '#1e1b4b'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(fwX, fwY); ctx.lineTo(px, py); ctx.stroke();
+        ctx.fillStyle = podCols[p];
+        ctx.beginPath(); ctx.roundRect(px - 8, py - 5, 16, 12, 4); ctx.fill(); ctx.stroke();
+      }
+
+      // Distant Pastel Toy Castle Turrets!
+      const casX = wrapX(wrapW * 0.72);
+      ctx.fillStyle = '#fde68a'; ctx.strokeStyle = '#1e1b4b'; ctx.lineWidth = 3;
+      ctx.fillRect(casX - 45, horizonY - 58, 90, 58); ctx.strokeRect(casX - 45, horizonY - 58, 90, 58);
+      [-38, 0, 38].forEach((ox, idx) => {
+        ctx.fillStyle = ['#f472b6', '#38bdf8', '#4ade80'][idx];
+        ctx.beginPath();
+        ctx.moveTo(casX + ox - 16, horizonY - 58);
+        ctx.lineTo(casX + ox, horizonY - 94 - (idx === 1 ? 16 : 0));
+        ctx.lineTo(casX + ox + 16, horizonY - 58);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+      });
+
+      // Rising & Drifting Colorful Hot-Air Balloons!
+      const habCols = ['#fb7185', '#38bdf8', '#facc15', '#a855f7'];
+      for (let i = 0; i < 4; i++) {
+        const hx = wrapX(i * (wrapW / 4) + 120 + time * (10 + i * 3));
+        const hy = 72 + (i % 2) * 44 + Math.sin(time * 1.4 + i * 2) * 14;
+        ctx.strokeStyle = '#1e1b4b'; ctx.lineWidth = 2.5;
+        ctx.fillStyle = habCols[i];
+        ctx.beginPath(); ctx.arc(hx, hy, 22, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#fffbeb';
+        ctx.beginPath(); ctx.ellipse(hx, hy, 9, 21, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#b45309';
+        ctx.fillRect(hx - 6, hy + 26, 12, 9); ctx.strokeRect(hx - 6, hy + 26, 12, 9);
+      }
+
+      // Swooping White Paper Airplanes!
+      for (let i = 0; i < 3; i++) {
+        const ax = wrapX(i * 560 + time * 85);
+        const ay = 90 + i * 38 + Math.sin(time * 3 + i) * 16;
+        ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#1e1b4b'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(ax + 18, ay); ctx.lineTo(ax - 12, ay - 9); ctx.lineTo(ax - 6, ay + 6); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+      }
+    } else {
+      // === STAGE 3: CHEESE MOON CRATERS — Shooting Stars, Zipping Cartoon UFO, Ringed Planets & Distant Circus Tents! ===
+      // Twinkling Cosmic Stars
+      for (let i = 0; i < 42; i++) {
+        const sx = wrapX(i * 87);
+        const sy = 16 + ((i * 47) % (horizonY - 40));
+        const tw = 1.5 + Math.abs(Math.sin(time * 3 + i)) * 2.5;
+        ctx.fillStyle = i % 3 === 0 ? '#fde047' : i % 3 === 1 ? '#bae6fd' : '#f9a8d4';
+        ctx.beginPath(); ctx.arc(sx, sy, tw, 0, Math.PI * 2); ctx.fill();
+      }
+
+      // Streaking Golden Shooting Star / Comet!
+      const cometCycle = (time * 0.45) % 1;
+      if (cometCycle < 0.45) {
+        const t = cometCycle / 0.45;
+        const cx = W * 0.1 + t * W * 0.85;
+        const cy = 28 + t * 95;
+        ctx.strokeStyle = 'rgba(253, 224, 71, 0.85)'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx - 55, cy - 12); ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.arc(cx, cy, 5, 0, Math.PI * 2); ctx.fill();
+      }
+
+      // 2 Smiling Pastel Ringed Planets!
+      const p1x = wrapX(wrapW * 0.28);
+      ctx.fillStyle = '#f472b6'; ctx.strokeStyle = '#1e1b4b'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(p1x, 86, 34, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = '#fde047'; ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.ellipse(p1x, 86, 62, 13, -0.22, 0, Math.PI * 2); ctx.stroke();
+
+      const p2x = wrapX(wrapW * 0.75);
+      ctx.fillStyle = '#38bdf8'; ctx.strokeStyle = '#1e1b4b'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(p2x, 68, 22, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+      // Zipping Cartoon UFO Saucer with Twinkling Tractor Beam!
+      const ufoX = wrapX(time * 95 + 220);
+      const ufoY = 128 + Math.sin(time * 4) * 14;
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
+      ctx.beginPath(); ctx.moveTo(ufoX - 10, ufoY + 8); ctx.lineTo(ufoX - 30, ufoY + 54); ctx.lineTo(ufoX + 30, ufoY + 54); ctx.lineTo(ufoX + 10, ufoY + 8); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#a7f3d0'; ctx.strokeStyle = '#1e1b4b'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(ufoX, ufoY - 4, 14, Math.PI, 0); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#cbd5e1';
+      ctx.beginPath(); ctx.ellipse(ufoX, ufoY + 2, 28, 9, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      [-14, 0, 14].forEach((lx, li) => {
+        ctx.fillStyle = ['#f43f5e', '#facc15', '#4ade80'][(li + Math.floor(time * 6)) % 3];
+        ctx.beginPath(); ctx.arc(ufoX + lx, ufoY + 2, 3.2, 0, Math.PI * 2); ctx.fill();
+      });
+
+      // Distant Cheese-Moon Crater Ridge & Glowing Circus Big-Tops!
+      ctx.fillStyle = '#6d28d9';
+      ctx.beginPath(); ctx.moveTo(0, horizonY);
+      for (let x = 0; x <= W + 40; x += 28) {
+        const hy = horizonY - 22 - Math.sin((x + shift * 0.6) * 0.011) * 18;
+        ctx.lineTo(x, hy);
+      }
+      ctx.lineTo(W, horizonY); ctx.closePath(); ctx.fill();
     }
 
-    // Exact Camera-Plane Perspective Checkerboard Floor (26-tile open-world draw distance!)
-    const projPlane = (W / 2) / Math.tan(FOV / 2);
-    const bandH = 6;
+    // Exact Camera-Plane Perspective Floor locked 100% to WALL_SCALE & wide 86-deg FOV!
+    const bandH = 5;
     const dirX = Math.cos(player.angle);
     const dirY = Math.sin(player.angle);
     const tanHalf = Math.tan(FOV / 2);
@@ -1339,12 +1511,12 @@
     const rightDirY = dirY + planeY;
 
     ctx.fillStyle = stage.floorA;
-    ctx.fillRect(0, H / 2, W, H / 2);
+    ctx.fillRect(0, horizonY, W, H - horizonY);
 
-    const cols = 36;
+    const cols = 44;
     const cellW = W / cols;
-    for (let sy = H / 2 + 4; sy < H; sy += bandH) {
-      const rowDist = (projPlane * 0.5) / (sy - H / 2);
+    for (let sy = horizonY + 3; sy < H; sy += bandH) {
+      const rowDist = (WALL_SCALE * 0.5) / (sy - horizonY);
       if (rowDist > 26) continue;
       const fx0 = player.x + rowDist * leftDirX;
       const fy0 = player.y + rowDist * leftDirY;
@@ -1354,10 +1526,20 @@
       let fx = fx0;
       let fy = fy0;
       for (let c = 0; c < cols; c++) {
-        const checker = (Math.floor(fx) + Math.floor(fy)) & 1;
-        if (checker) {
+        const gx = Math.floor(fx);
+        const gy = Math.floor(fy);
+        if ((gx + gy) & 1) {
           ctx.fillStyle = stage.floorB;
           ctx.fillRect(c * cellW, sy, cellW + 1, bandH + 1);
+        }
+        // Cute blooming daisies / playmat stars / cheese sparkles sprinkled across meadow tiles!
+        if (rowDist < 12 && ((gx * 7 + gy * 13) & 7) === 0) {
+          const fracX = fx - gx;
+          const fracY = fy - gy;
+          if (fracX > 0.42 && fracX < 0.58 && fracY > 0.42 && fracY < 0.58) {
+            ctx.fillStyle = stageIndex === 0 ? '#f472b6' : stageIndex === 1 ? '#38bdf8' : '#c084fc';
+            ctx.fillRect(c * cellW + 2, sy, Math.max(4, cellW * 0.45), bandH);
+          }
         }
         fx += stepX;
         fy += stepY;
@@ -1365,7 +1547,7 @@
     }
 
     ctx.fillStyle = '#1e1b4b';
-    ctx.fillRect(0, H / 2 - 2, W, 4);
+    ctx.fillRect(0, horizonY - 1.5, W, 3);
   }
 
   function render() {
@@ -1380,13 +1562,17 @@
     drawSkyAndPerspectiveFloor();
 
     const zBuffer = new Float32Array(NUM_RAYS);
-    const projPlane = (W / 2) / Math.tan(FOV / 2);
+    const dirX = Math.cos(player.angle);
+    const dirY = Math.sin(player.angle);
+    const tanHalf = Math.tan(FOV / 2);
+    const planeX = -dirY * tanHalf;
+    const planeY = dirX * tanHalf;
 
-    // 48 max DDA steps so far walls across the 22x18 open world always render cleanly!
+    // Distortion-free Camera-Plane DDA Raycasting (razor-straight walls even at wide 86-deg FOV!)
     for (let i = 0; i < NUM_RAYS; i++) {
-      const rayAngle = player.angle - FOV / 2 + (i / NUM_RAYS) * FOV;
-      const rayDirX = Math.cos(rayAngle);
-      const rayDirY = Math.sin(rayAngle);
+      const cameraX = (2 * (i + 0.5)) / NUM_RAYS - 1;
+      const rayDirX = dirX + planeX * cameraX;
+      const rayDirY = dirY + planeY * cameraX;
 
       let mapX = Math.floor(player.x);
       let mapY = Math.floor(player.y);
@@ -1431,14 +1617,14 @@
         }
       }
 
-      const rawDist = side === 0 ? sideDistX - deltaDistX : sideDistY - deltaDistY;
-      const perpDist = Math.max(0.12, rawDist * Math.cos(rayAngle - player.angle));
+      // Exact perpendicular distance from camera plane (zero fisheye!)
+      const perpDist = Math.max(0.15, side === 0 ? sideDistX - deltaDistX : sideDistY - deltaDistY);
       zBuffer[i] = perpDist;
 
-      const wallH = Math.min(H * 2.5, projPlane / perpDist);
+      const wallH = Math.min(H * 2.2, WALL_SCALE / perpDist);
       const drawStart = (H - wallH) / 2;
 
-      let wallX = side === 0 ? player.y + rawDist * rayDirY : player.x + rawDist * rayDirX;
+      let wallX = side === 0 ? player.y + perpDist * rayDirY : player.x + perpDist * rayDirX;
       wallX -= Math.floor(wallX);
       let texX = Math.floor(wallX * window.CartoonArt.TEX_SIZE);
       if ((side === 0 && rayDirX < 0) || (side === 1 && rayDirY > 0)) {
@@ -1449,46 +1635,46 @@
       ctx.drawImage(tex, texX, 0, 1, window.CartoonArt.TEX_SIZE, i * STRIP_W, drawStart, STRIP_W + 0.6, wallH);
 
       if (side === 1) {
-        ctx.fillStyle = 'rgba(30, 27, 75, 0.14)';
+        ctx.fillStyle = 'rgba(30, 27, 75, 0.11)';
         ctx.fillRect(i * STRIP_W, drawStart, STRIP_W + 0.6, wallH);
       }
       ctx.fillStyle = '#1e1b4b';
-      ctx.fillRect(i * STRIP_W, drawStart, STRIP_W + 0.6, 3);
-      ctx.fillRect(i * STRIP_W, drawStart + wallH - 3, STRIP_W + 0.6, 3);
+      ctx.fillRect(i * STRIP_W, drawStart, STRIP_W + 0.6, 2.5);
+      ctx.fillRect(i * STRIP_W, drawStart + wallH - 2.5, STRIP_W + 0.6, 2.5);
     }
 
-    // Gather all 3D billboards: switches, scenic trees/mushrooms, pickups, critters, grumps, projectiles, particles!
+    // Gather all right-sized 3D billboards!
     const sprites = [];
 
     for (const sw of switches) {
-      sprites.push({ type: 'prop', data: sw, x: sw.x, y: sw.y, scale: 0.96 });
+      sprites.push({ type: 'prop', data: sw, x: sw.x, y: sw.y, scale: 0.85 });
     }
     for (const sc of scenicProps) {
-      sprites.push({ type: 'prop', data: sc, x: sc.x, y: sc.y, scale: 1.35 });
+      sprites.push({ type: 'prop', data: sc, x: sc.x, y: sc.y, scale: 1.22 });
     }
     if (giftBox && !giftBox.collected) {
-      sprites.push({ type: 'prop', data: giftBox, x: giftBox.x, y: giftBox.y, scale: 0.9 });
+      sprites.push({ type: 'prop', data: giftBox, x: giftBox.x, y: giftBox.y, scale: 0.8 });
     }
     if (portal) {
-      sprites.push({ type: 'prop', data: portal, x: portal.x, y: portal.y, scale: 1.38 });
+      sprites.push({ type: 'prop', data: portal, x: portal.x, y: portal.y, scale: 1.25 });
     }
     for (const c of cupcakes) {
-      if (!c.collected) sprites.push({ type: 'prop', data: c, x: c.x, y: c.y, scale: 0.68 });
+      if (!c.collected) sprites.push({ type: 'prop', data: c, x: c.x, y: c.y, scale: 0.6 });
     }
     for (const peel of bananaPeels) {
-      sprites.push({ type: 'prop', data: peel, x: peel.x, y: peel.y, scale: 0.65 });
+      sprites.push({ type: 'prop', data: peel, x: peel.x, y: peel.y, scale: 0.58 });
     }
     for (const e of enemies) {
       if (!e.cheered || e.isBoss || e.cheerFloat < 3.6) {
-        const sc = e.isBoss ? 1.55 : e.kind === 'sprout' ? 0.72 : e.kind === 'llama' ? 1.1 : e.kind === 'bee' ? 0.85 : 0.96;
+        const sc = e.isBoss ? 1.42 : e.kind === 'sprout' ? 0.65 : e.kind === 'llama' ? 0.98 : e.kind === 'bee' ? 0.76 : 0.86;
         sprites.push({ type: e.isCritter ? 'critter' : 'enemy', data: e, x: e.x, y: e.y, scale: sc });
       }
     }
     for (const p of projectiles) {
-      sprites.push({ type: 'proj', data: p, x: p.x, y: p.y, scale: 0.92 });
+      sprites.push({ type: 'proj', data: p, x: p.x, y: p.y, scale: 0.8 });
     }
     for (const pt of particles) {
-      sprites.push({ type: 'particle', data: pt, x: pt.x, y: pt.y, scale: 0.4 });
+      sprites.push({ type: 'particle', data: pt, x: pt.x, y: pt.y, scale: 0.38 });
     }
     for (const ft of floatTexts) {
       sprites.push({ type: 'text', data: ft, x: ft.x, y: ft.y, scale: 1.0 });
@@ -1499,16 +1685,19 @@
     });
     sprites.sort((a, b) => b.dist - a.dist);
 
+    const invDet = 1.0 / (planeX * dirY - dirX * planeY);
+
     for (const s of sprites) {
       if (s.dist < 0.25) continue;
-      let ang = Math.atan2(s.y - player.y, s.x - player.x) - player.angle;
-      while (ang > Math.PI) ang -= Math.PI * 2;
-      while (ang < -Math.PI) ang += Math.PI * 2;
-      if (Math.abs(ang) > FOV * 0.72) continue;
+      const sx = s.x - player.x;
+      const sy = s.y - player.y;
+      const transformX = invDet * (dirY * sx - dirX * sy);
+      const transformY = invDet * (-planeY * sx + planeX * sy);
+      if (transformY <= 0.18) continue;
 
-      const perpDist = Math.max(0.2, s.dist * Math.cos(ang));
-      const screenX = (0.5 + Math.tan(ang) / (2 * Math.tan(FOV / 2))) * W;
-      const spriteSize = (projPlane / perpDist) * s.scale;
+      const screenX = (W / 2) * (1 + transformX / transformY);
+      const spriteSize = (WALL_SCALE / transformY) * s.scale;
+      if (screenX + spriteSize < 0 || screenX - spriteSize > W) continue;
 
       const halfSpan = Math.max(STRIP_W * 2, spriteSize * 0.58);
       const startRay = Math.max(0, Math.floor((screenX - halfSpan) / STRIP_W));
@@ -1518,14 +1707,15 @@
       let visLeft = -1;
       let visRight = -1;
       for (let rIdx = startRay; rIdx <= endRay; rIdx++) {
-        if (perpDist < zBuffer[rIdx] + 0.12) {
+        if (transformY < zBuffer[rIdx] + 0.12) {
           if (visLeft === -1) visLeft = rIdx;
           visRight = rIdx;
         }
       }
       if (visLeft === -1) continue;
 
-      const screenY = H / 2 + (s.type === 'prop' && s.data.kind === 'cupcake' ? spriteSize * 0.22 : 0);
+      const perpDist = transformY;
+      const screenY = H / 2 + (s.type === 'prop' && s.data.kind === 'cupcake' ? spriteSize * 0.24 : 0);
 
       ctx.save();
       ctx.beginPath();
@@ -1533,11 +1723,11 @@
       ctx.clip();
 
       if (s.type === 'critter') {
-        window.CartoonArt.drawBlockyCritter(ctx, screenX, screenY + spriteSize * 0.08, spriteSize, s.data, time);
+        window.CartoonArt.drawBlockyCritter(ctx, screenX, screenY + spriteSize * 0.1, spriteSize, s.data, time);
       } else if (s.type === 'enemy') {
-        window.CartoonArt.drawCartoonEnemy(ctx, screenX, screenY + spriteSize * 0.06, spriteSize, s.data, time);
+        window.CartoonArt.drawCartoonEnemy(ctx, screenX, screenY + spriteSize * 0.08, spriteSize, s.data, time);
       } else if (s.type === 'prop') {
-        window.CartoonArt.drawCartoonProp(ctx, screenX, screenY + spriteSize * 0.06, spriteSize, s.data, time);
+        window.CartoonArt.drawCartoonProp(ctx, screenX, screenY + spriteSize * 0.08, spriteSize, s.data, time);
       } else if (s.type === 'proj') {
         window.CartoonArt.drawProjectile(ctx, screenX, H / 2, spriteSize, s.data, time);
       } else if (s.type === 'particle') {
@@ -1546,8 +1736,8 @@
         ctx.fillStyle = pt.color;
         ctx.strokeStyle = '#1e1b4b';
         ctx.lineWidth = 2;
-        const pr = Math.max(3, (pt.size / perpDist) * 1.5);
-        const py = H / 2 - (pt.z * projPlane * 0.22) / perpDist;
+        const pr = Math.max(3, (pt.size / perpDist) * 1.2);
+        const py = H / 2 - (pt.z * WALL_SCALE * 0.25) / perpDist;
         ctx.beginPath();
         ctx.arc(screenX, py, pr, 0, Math.PI * 2);
         ctx.fill();
@@ -1555,18 +1745,39 @@
       } else if (s.type === 'text') {
         const ft = s.data;
         ctx.globalAlpha = Math.max(0, ft.life / ft.maxLife);
-        const fontSize = Math.min(34, Math.max(15, Math.floor(46 / perpDist)));
+        const fontSize = Math.min(30, Math.max(14, Math.floor(38 / perpDist)));
         ctx.font = `900 ${fontSize}px "Trebuchet MS", sans-serif`;
         ctx.textAlign = 'center';
-        ctx.lineWidth = 5;
+        ctx.lineWidth = 4;
         ctx.strokeStyle = '#1e1b4b';
-        const ty = H / 2 - (60 + ft.zOffset) / Math.max(0.8, perpDist * 0.55);
+        const ty = H / 2 - (52 + ft.zOffset) / Math.max(0.85, perpDist * 0.65);
         ctx.strokeText(ft.text, screenX, ty);
         ctx.fillStyle = ft.color;
         ctx.fillText(ft.text, screenX, ty);
       }
 
       ctx.restore();
+    }
+
+    // Floating Ambient World Sparkles / Soap Bubbles / Fireflies drifting gently in the foreground air!
+    for (let i = 0; i < 12; i++) {
+      const ax = ((i * 173 + time * (22 + (i % 3) * 11) - player.angle * 180) % W + W) % W;
+      const ay = ((H - ((time * (18 + (i % 4) * 7) + i * 71) % H)) + H) % H;
+      if (stageIndex === 0) {
+        // Floating candy sparkles / petals
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.75)' : 'rgba(253,224,71,0.75)';
+        ctx.beginPath(); ctx.arc(ax, ay, 3 + (i % 3), 0, Math.PI * 2); ctx.fill();
+      } else if (stageIndex === 1) {
+        // Floating iridescent valley soap bubbles!
+        ctx.strokeStyle = 'rgba(255,255,255,0.72)'; ctx.lineWidth = 2;
+        ctx.fillStyle = 'rgba(186,230,253,0.22)';
+        ctx.beginPath(); ctx.arc(ax, ay, 6 + (i % 4) * 2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      } else {
+        // Glowing cosmic stardust fireflies!
+        const glow = 0.4 + Math.abs(Math.sin(time * 4 + i)) * 0.6;
+        ctx.fillStyle = `rgba(253, 224, 71, ${glow})`;
+        ctx.beginPath(); ctx.arc(ax, ay, 3.5 + (i % 3), 0, Math.PI * 2); ctx.fill();
+      }
     }
 
     if (mode === 'playing') {
