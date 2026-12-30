@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TOON BOOM! 3D — Multi-Layer Open-World Cartoon FPS</title>
+  <title>TOON BOOM! 3D — Turbo Action Cartoon FPS</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
@@ -11,84 +11,84 @@
   <div id="game-shell">
     <canvas id="game-canvas" width="1066" height="600" aria-label="TOON BOOM 3D Game Viewport"></canvas>
 
-    <!-- Ultra-Clean Serious Sam-Inspired Minimal Perimeter HUD -->
+    <!-- Ultra-Clean Serious Sam-Inspired Action Perimeter HUD -->
     <div id="hud" class="hidden">
-      <!-- Top Left: Single Slim Translucent Strip -->
+      <!-- Top Left: Single Slim Action Strip -->
       <div class="hud-top-left">
         <div class="slim-bar">
-          <span class="stage-pill-mini" id="stage-badge">S1 · CANDY</span>
-          <span class="layer-pill-mini" id="layer-badge">L1 GROUND</span>
-          <span class="obj-inline" id="objective-text">🧩 🍓→🍋→🫐</span>
+          <span class="stage-pill-mini" id="stage-badge">S1 · TURBO ARENA</span>
+          <span class="layer-pill-mini" id="layer-badge">L1 ARENA</span>
+          <span class="obj-inline" id="objective-text">💥 KO ALL BOTS!</span>
           <span class="puzzle-dots-inline" id="puzzle-dots"></span>
           <span class="compass-inline" id="compass-row">🧭 ⬆️</span>
         </div>
       </div>
 
-      <!-- Top Center: Slim Boss Bar only during Stage 3 Boss -->
+      <!-- Top Center: Slim Boss Bar during Boss Showdown -->
       <div class="boss-bar-wrap hidden" id="boss-bar-wrap">
-        <div class="boss-name" id="boss-name">🥦 KING GRUMP-A-LOT 👑</div>
+        <div class="boss-name" id="boss-name">🤖 OVERLORD MEGA-BOT ⚡</div>
         <div class="boss-bar-track">
           <div class="boss-bar-fill" id="boss-bar-fill" style="width: 100%"></div>
         </div>
       </div>
 
-      <!-- Top Right: Compact Inline Buttons + Sleek Translucent Radar + Right-Edge Skillshot Feed -->
+      <!-- Top Right: Inline Controls + Compact Radar + Right-Edge Skillshot Feed -->
       <div class="hud-top-right">
         <div class="top-right-row">
           <div class="hud-mini-btns">
             <button id="btn-sound" class="mini-btn" title="Mute Sound (M)">🔊</button>
-            <button id="btn-hint" class="mini-btn" title="Hint (H)">💡</button>
+            <button id="btn-hint" class="mini-btn" title="Tactical Tip (H)">💡</button>
             <button id="btn-map" class="mini-btn" title="Toggle Map (Tab)">🗺️</button>
             <button id="btn-pause" class="mini-btn" title="Pause (P)">⏸️</button>
           </div>
           <div class="minimap-frame" id="minimap-frame">
             <canvas id="minimap-canvas" width="124" height="100"></canvas>
-            <div class="minimap-label" id="minimap-label">L1 MAP</div>
+            <div class="minimap-label" id="minimap-label">L1 RADAR</div>
           </div>
         </div>
-        <!-- Bulletstorm-style Playful Skillshot Feed (tucked cleanly under radar!) -->
+        <!-- Arcade Skillshot Feed tucked cleanly under radar -->
         <div class="skillshot-feed" id="skillshot-feed"></div>
       </div>
 
-      <!-- Crisp Center Crosshair with Dopamine Hit-Marker X Ticks -->
+      <!-- Crisp Center Crosshair with Hit-Marker X Ticks -->
       <div class="crosshair" id="crosshair" aria-hidden="true">
         <div class="ch-dot"></div>
         <div class="ch-ring"></div>
         <div class="ch-hit-x"></div>
       </div>
-      <div class="interact-prompt hidden" id="interact-prompt">Press <b>F</b> or <b>SHOOT</b>!</div>
+      <div class="interact-prompt hidden" id="interact-prompt">Press <b>F</b> or <b>BLAST</b>!</div>
 
-      <!-- Bottom-Center Transient Toasts & Mascot Subtitle -->
+      <!-- Bottom-Center Action Callouts -->
       <div class="bottom-feed">
-        <div class="combo-banner hidden" id="combo-banner">✨ 3x GIGGLE COMBO! ✨</div>
-        <div class="unlock-toast hidden" id="unlock-toast">🎉 OPEN WORLD UNLOCKED!</div>
+        <div class="combo-banner hidden" id="combo-banner">🔥 3x RAMPAGE COMBO! 🔥</div>
+        <div class="unlock-toast hidden" id="unlock-toast">⚡ WAVE INBOUND!</div>
         <div class="mascot-bubble hidden" id="mascot-bubble">
-          <span class="mascot-face" id="mascot-face">🦆</span>
-          <span class="mascot-text" id="mascot-text">Quack! Hit the Strawberry button first!</span>
+          <span class="mascot-face" id="mascot-face">⚡</span>
+          <span class="mascot-text" id="mascot-text">Lock and load! Clear the bots and climb the warp stairs!</span>
         </div>
       </div>
 
       <!-- Bottom Perimeter HUD -->
       <div class="hud-bottom">
         <div class="slim-panel stats-panel">
-          <div class="hearts-row" id="hearts-row">❤️❤️❤️❤️❤️</div>
+          <div class="hearts-row" id="hearts-row">⚡⚡⚡⚡⚡</div>
           <div class="score-row">
             <span id="shield-badge" class="hidden">🛡️ <b id="shield-val">0</b></span>
-            <span id="turbo-badge" class="hidden">⚡ <b id="turbo-val">0s</b></span>
+            <span id="turbo-badge" class="hidden">🔥 <b id="turbo-val">0s</b></span>
             <span>⭐ <b id="score-val">0</b></span>
-            <span title="Grumps Cheered">😄 <b id="cheered-val">0/0</b></span>
-            <span title="Critters Tamed">🐾 <b id="critters-val">0/0</b></span>
-            <span title="Secret Golden Duckies">🦆 <b id="secrets-val">0/2</b></span>
+            <span title="Bots KO'd">🤖 <b id="cheered-val">0/0</b></span>
+            <span title="Beasts KO'd">⚡ <b id="critters-val">0/0</b></span>
+            <span title="Hidden Gold Stars">🌟 <b id="secrets-val">0/2</b></span>
           </div>
         </div>
 
         <div class="weapons-dock-wrap">
-          <div class="active-weapon-pill" id="active-weapon-pill">🥧 Pie-Zooka</div>
+          <div class="active-weapon-pill" id="active-weapon-pill">🔫 Twin Plasma</div>
           <div class="weapons-bar" id="weapons-bar"></div>
         </div>
 
         <div class="slim-panel quick-hint-pill">
-          <span><b>R-Click/X</b> Boing Kick! • <b>C</b> Hop • <b>Shift</b> Zoom</span>
+          <span><b>1–8</b> Guns • <b>R-Click/X</b> Kick/Parry • <b>Shift</b> Dash • <b>C</b> Hop</span>
         </div>
       </div>
     </div>
@@ -96,45 +96,47 @@
     <!-- Title Screen Overlay -->
     <div id="title-screen" class="overlay-screen">
       <div class="title-card">
-        <div class="title-pill">🎉 CARTOON CHAOS: BOING KICKS, SODA BARRELS, PIÑATAS &amp; SECRETS! 🥤🥾</div>
+        <div class="title-pill">⚡ HIGH-OCTANE CARTOON ARENA FPS · 8 WILD BLASTERS · ZERO PUZZLE DELAYS! 💥</div>
         <h1 class="game-logo">TOON BOOM! <span>3D</span></h1>
         <p class="subtitle">
-          Built for <b>pure joyful playground fun</b>! Solve easy puzzles first, warp up <b>Doom-style Staircase Teleporters</b>,
-          <b>Boing-Kick</b> Grumps into chain-exploding <b>Fizzy Soda Barrels</b>, pop off silly hats, smash <b>Rainbow Piñatas</b>,
-          hunt hidden <b>Golden Duckies</b>, and tame wild <b>blocky critters</b>!
+          Drop straight into non-stop <b>Serious Sam &amp; Doom-style cartoon action</b>!
+          Unleash <b>8 unlocked super-blasters</b>, chain-detonate <b>Blast Barrels</b>,
+          <b>Rocket-Kick</b> bots into walls, parry laser bolts, dash through multi-layer sky arenas, and take down <b>Overlord Mega-Bot</b>!
         </p>
 
         <div class="weapon-preview-strip">
-          <div class="wp-chip">🥧 Pie-Zooka</div>
-          <div class="wp-chip">🐔 Rubber Chicken</div>
-          <div class="wp-chip">🫧 Bubble Bazooka</div>
-          <div class="wp-chip">🎺 Fart-Fetti Tuba</div>
-          <div class="wp-chip">🍌 Disco Banana</div>
-          <div class="wp-chip">🎈 Squeak-o-Ray</div>
+          <div class="wp-chip">1 🔫 Twin Plasma</div>
+          <div class="wp-chip">2 💥 Boom-Shotgun</div>
+          <div class="wp-chip">3 🚀 Mega Rockets</div>
+          <div class="wp-chip">4 🔥 Gatling Minigun</div>
+          <div class="wp-chip">5 🌀 Saw-Discs</div>
+          <div class="wp-chip">6 ⚡ Shock-Railgun</div>
+          <div class="wp-chip">7 💣 Cluster Bombs</div>
+          <div class="wp-chip">8 ☢️ BFG-Nova</div>
         </div>
 
         <div class="stage-picker">
-          <span class="picker-label">Pick Multi-Layer Open World:</span>
+          <span class="picker-label">Select Action Arena:</span>
           <div class="stage-pills" id="stage-pills">
-            <button class="stage-pill active" data-stage="0">1. 🍭 Candy Meadows</button>
-            <button class="stage-pill" data-stage="1">2. 🧸 Toybox Valley</button>
-            <button class="stage-pill" data-stage="2">3. 🌙 Cheese Moon</button>
+            <button class="stage-pill active" data-stage="0">1. ⚡ Neon Cyber Arena</button>
+            <button class="stage-pill" data-stage="1">2. 🌋 Volcano Fortress</button>
+            <button class="stage-pill" data-stage="2">3. 🚀 Galactic Mecha Dome</button>
           </div>
         </div>
 
         <div class="title-actions">
-          <button id="btn-play" class="big-play-btn">🚀 PLAY NOW!</button>
-          <label class="toggle-chip" title="Unlock all 6 silly weapons right away from Stage 1">
-            <input type="checkbox" id="chk-all-weapons" />
-            <span>🎁 All 6 Funny Weapons Unlocked!</span>
+          <button id="btn-play" class="big-play-btn">🔥 DROP IN &amp; BLAST!</button>
+          <label class="toggle-chip" title="Spawn extra bot waves for hardcore arcade mayhem!">
+            <input type="checkbox" id="chk-swarm-mode" />
+            <span>🔥 Turbo Swarm Mode (Extra Chaos!)</span>
           </label>
         </div>
 
         <div class="controls-grid">
-          <div><b>W A S D</b> / <b>↑ ↓</b>: Move • <b>C</b>: Hop • <b>Shift</b>: Zoom</div>
-          <div><b>Left-Click / Space</b>: Blast • <b>Right-Click / X</b>: 🥾 Boing Kick &amp; Parry!</div>
-          <div><b>Q E</b> / <b>← →</b> / <b>Mouse</b>: Look • <b>F</b>: Press Switch</div>
-          <div><b>1 – 6</b>: Silly Weapons • <b>Tab</b>: Map • <b>P</b>: Pause</div>
+          <div><b>W A S D</b> / <b>↑ ↓</b>: Move • <b>Shift</b>: ⚡ Dash/Sprint • <b>C</b>: Hop</div>
+          <div><b>Left-Click / Space</b>: Fire • <b>Right-Click / X</b>: 🥾 Rocket-Kick &amp; Parry!</div>
+          <div><b>1 – 8</b> / <b>Scroll</b>: Switch 8 Blasters • <b>Q E</b> / <b>Mouse</b>: Aim</div>
+          <div><b>Tab</b>: Toggle Radar • <b>P</b>: Pause • <b>M</b>: Mute</div>
         </div>
       </div>
     </div>
@@ -142,20 +144,20 @@
     <!-- Stage Clear Overlay -->
     <div id="stage-clear-screen" class="overlay-screen hidden">
       <div class="modal-card bounce-in">
-        <div class="modal-emoji" id="clear-emoji">🎉</div>
-        <h2 id="clear-title">STAGE 1 CLEARED!</h2>
-        <p id="clear-desc">Every grumpy gumdrop is giggling again!</p>
+        <div class="modal-emoji" id="clear-emoji">💥</div>
+        <h2 id="clear-title">ARENA CLEARED!</h2>
+        <p id="clear-desc">Every rogue bot and armored beast across both decks is scrapped!</p>
         <div class="clear-stats" id="clear-stats"></div>
-        <button id="btn-next-stage" class="big-play-btn">NEXT OPEN WORLD ➡️</button>
+        <button id="btn-next-stage" class="big-play-btn">NEXT ACTION ARENA ➡️</button>
       </div>
     </div>
 
     <!-- Victory Overlay -->
     <div id="victory-screen" class="overlay-screen hidden">
       <div class="modal-card victory-card bounce-in">
-        <div class="modal-emoji">🏆🕺🎉</div>
-        <h2>MEGA GIGGLE VICTORY!</h2>
-        <p>King Grump-a-Lot is doing the Banana Boogie and all the blocky critters are happy pals! You saved all 3 multi-layer worlds!</p>
+        <div class="modal-emoji">🏆⚡💥</div>
+        <h2>ULTIMATE ARENA CHAMPION!</h2>
+        <p>Overlord Mega-Bot is short-circuited and all 3 multi-layer battle arenas are conquered! Pure cartoon mayhem!</p>
         <div class="clear-stats" id="victory-stats"></div>
         <button id="btn-play-again" class="big-play-btn">🔄 PLAY AGAIN!</button>
       </div>
@@ -164,31 +166,31 @@
     <!-- Pause Overlay -->
     <div id="pause-screen" class="overlay-screen hidden">
       <div class="modal-card">
-        <div class="modal-emoji">🧃</div>
-        <h2>JUICE BREAK! (PAUSED)</h2>
-        <p><b>WASD</b> Move • <b>C</b> Hop • <b>Shift</b> Zoom • <b>L-Click/Space</b> Shoot • <b>R-Click/X</b> 🥾 Boing Kick &amp; Parry • <b>1–6</b> Guns • <b>Tab</b> Map</p>
+        <div class="modal-emoji">⚡</div>
+        <h2>PAUSED — RELOAD BREAK</h2>
+        <p><b>WASD</b> Move • <b>Shift</b> Dash • <b>C</b> Hop • <b>L-Click/Space</b> Fire • <b>R-Click/X</b> 🥾 Kick &amp; Parry • <b>1–8</b> Blasters</p>
         <div class="pause-toggles">
           <label class="toggle-chip">
             <input type="checkbox" id="chk-shake" checked />
-            <span>📳 Cartoon Screen Shake</span>
+            <span>📳 Impact Screen Shake</span>
           </label>
         </div>
         <div class="modal-btn-row">
           <button id="btn-resume" class="big-play-btn">▶️ RESUME</button>
-          <button id="btn-restart-stage" class="secondary-btn">🔁 Restart Stage</button>
+          <button id="btn-restart-stage" class="secondary-btn">🔁 Restart Arena</button>
           <button id="btn-back-title" class="secondary-btn">🏠 Title Screen</button>
         </div>
       </div>
     </div>
 
-    <!-- Nap Time Overlay -->
+    <!-- KO / Reboot Overlay -->
     <div id="nap-screen" class="overlay-screen hidden">
       <div class="modal-card">
-        <div class="modal-emoji">☁️😴🧃</div>
-        <h2>OOPS! NAP TIME!</h2>
-        <p>Too many goofy bonks! Grab a fresh juice box and hop right back into this multi-layer world!</p>
+        <div class="modal-emoji">⚡💥🔋</div>
+        <h2>SHIELDS OVERLOADED!</h2>
+        <p>You took too many plasma hits! Recharge your power cells and blast right back into the arena!</p>
         <div class="modal-btn-row">
-          <button id="btn-retry-stage" class="big-play-btn">🧃 RETRY STAGE!</button>
+          <button id="btn-retry-stage" class="big-play-btn">⚡ RETRY ARENA!</button>
           <button id="btn-nap-title" class="secondary-btn">🏠 Title Screen</button>
         </div>
       </div>
