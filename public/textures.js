@@ -521,14 +521,34 @@ function drawCartoonEnemy(ctx, x, y, size, enemy, time) {
     ctx.fill(); ctx.stroke();
     ctx.fillStyle = 'rgba(255,255,255,0.45)';
     ctx.beginPath(); ctx.ellipse(-r * 0.38, -r * 0.38, r * 0.18, r * 0.32, -0.4, 0, Math.PI * 2); ctx.fill();
+    // Cute poppable polka-dot party hat!
+    if (!enemy.hatPopped) {
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.42, -r * 0.88);
+      ctx.lineTo(0, -r * 1.56);
+      ctx.lineTo(r * 0.42, -r * 0.88);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#f43f5e';
+      ctx.beginPath(); ctx.arc(0, -r * 1.58, r * 0.16, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
   } else if (enemy.kind === 'lemonbot') {
     ctx.fillStyle = bodyColor;
     ctx.beginPath();
     ctx.roundRect(-r * 0.88, -r * 0.85, r * 1.76, r * 1.65, r * 0.45);
     ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(0, -r * 0.85); ctx.lineTo(0, -r * 1.25); ctx.stroke();
-    ctx.fillStyle = '#ef4444';
-    ctx.beginPath(); ctx.arc(0, -r * 1.28, r * 0.18, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    if (!enemy.hatPopped) {
+      ctx.beginPath(); ctx.moveTo(0, -r * 0.85); ctx.lineTo(0, -r * 1.32); ctx.stroke();
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath(); ctx.arc(0, -r * 1.35, r * 0.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    } else {
+      // Silly tiny cartoon spring-sparks where the antenna popped off!
+      ctx.strokeStyle = '#38bdf8';
+      ctx.beginPath(); ctx.moveTo(-r * 0.12, -r * 0.88); ctx.lineTo(-r * 0.24, -r * 1.15);
+      ctx.moveTo(r * 0.12, -r * 0.88); ctx.lineTo(r * 0.24, -r * 1.15); ctx.stroke();
+      ctx.strokeStyle = '#1e1b4b';
+    }
     ctx.fillStyle = '#64748b';
     const kick = enemy.bubbleTimer > 0 ? Math.sin(time * 24) * r * 0.18 : 0;
     ctx.beginPath(); ctx.roundRect(-r * 0.6, r * 0.78 + kick, r * 0.4, r * 0.24, r * 0.1); ctx.fill(); ctx.stroke();
@@ -540,13 +560,25 @@ function drawCartoonEnemy(ctx, x, y, size, enemy, time) {
     ctx.beginPath(); ctx.ellipse(0, r * 0.15, r * 0.58, r * 0.72, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#fb923c';
     ctx.beginPath(); ctx.moveTo(-r * 0.2, r * 0.02); ctx.lineTo(r * 0.2, r * 0.02); ctx.lineTo(0, r * 0.26); ctx.closePath(); ctx.fill(); ctx.stroke();
+    // Dapper poppable top hat!
+    if (!enemy.hatPopped) {
+      ctx.fillStyle = '#1e1b4b';
+      ctx.beginPath(); ctx.roundRect(-r * 0.58, -r * 1.04, r * 1.16, r * 0.18, r * 0.08); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.roundRect(-r * 0.36, -r * 1.54, r * 0.72, r * 0.54, r * 0.1); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(-r * 0.34, -r * 1.16, r * 0.68, r * 0.14);
+    }
   } else if (enemy.kind === 'jackbox') {
     ctx.fillStyle = '#ef4444';
     ctx.beginPath(); ctx.roundRect(-r * 0.75, r * 0.18, r * 1.5, r * 0.78, r * 0.22); ctx.fill(); ctx.stroke();
     ctx.fillStyle = bodyColor;
     ctx.beginPath(); ctx.arc(0, -r * 0.35, r * 0.65, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#facc15';
-    ctx.beginPath(); ctx.moveTo(-r * 0.6, -r * 0.72); ctx.lineTo(0, -r * 1.32); ctx.lineTo(r * 0.6, -r * 0.72); ctx.closePath(); ctx.fill(); ctx.stroke();
+    if (!enemy.hatPopped) {
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath(); ctx.moveTo(-r * 0.6, -r * 0.72); ctx.lineTo(0, -r * 1.42); ctx.lineTo(r * 0.6, -r * 0.72); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath(); ctx.arc(0, -r * 1.44, r * 0.15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
   } else if (enemy.kind === 'boss') {
     ctx.fillStyle = '#22c55e';
     [[-0.55, -0.5], [0.55, -0.5], [0, -0.78], [-0.3, -0.7], [0.3, -0.7]].forEach(([ox, oy]) => {
@@ -582,16 +614,19 @@ function drawCartoonEnemy(ctx, x, y, size, enemy, time) {
   } else {
     ctx.fillStyle = bodyColor;
     ctx.beginPath(); ctx.arc(0, 0, r * 0.9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(-r * 0.4, -r * 0.8); ctx.lineTo(-r * 0.65, -r * 1.25); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(r * 0.4, -r * 0.8); ctx.lineTo(r * 0.65, -r * 1.25); ctx.stroke();
-    ctx.fillStyle = '#fde047';
-    ctx.beginPath(); ctx.arc(-r * 0.65, -r * 1.25, r * 0.14, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.arc(r * 0.65, -r * 1.25, r * 0.14, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    if (!enemy.hatPopped) {
+      ctx.beginPath(); ctx.moveTo(-r * 0.4, -r * 0.8); ctx.lineTo(-r * 0.65, -r * 1.28); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(r * 0.4, -r * 0.8); ctx.lineTo(r * 0.65, -r * 1.28); ctx.stroke();
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath(); ctx.arc(-r * 0.65, -r * 1.28, r * 0.16, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(r * 0.65, -r * 1.28, r * 0.16, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
   }
 
   const eyeY = enemy.kind === 'jackbox' ? -r * 0.42 : -r * 0.12;
   const eyeSep = r * 0.34;
-  const eyeR = r * 0.22;
+  const stunnedLowHp = !happy && enemy.hp <= enemy.maxHp * 0.5;
+  const eyeR = r * (stunnedLowHp ? 0.26 : 0.22);
 
   if (happy && enemy.isBoss) {
     ctx.fillStyle = '#1e1b4b';
@@ -605,8 +640,23 @@ function drawCartoonEnemy(ctx, x, y, size, enemy, time) {
 
     ctx.fillStyle = '#1e1b4b';
     const pupilShift = (enemy.bubbleTimer > 0 || enemy.dizzyTimer > 0) ? Math.sin(time * 18) * eyeR * 0.35 : 0;
-    ctx.beginPath(); ctx.arc(-eyeSep + pupilShift, eyeY, eyeR * 0.45, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(eyeSep - pupilShift, eyeY, eyeR * 0.45, 0, Math.PI * 2); ctx.fill();
+    const pupilR = stunnedLowHp ? eyeR * 0.34 : eyeR * 0.45;
+    ctx.beginPath(); ctx.arc(-eyeSep + pupilShift, eyeY, pupilR, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(eyeSep - pupilShift, eyeY, pupilR, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // Visible cartoon damage tell: animated forehead sweat-drop when <= 50% HP!
+  if (stunnedLowHp) {
+    const swDrop = Math.sin(time * 10) * r * 0.08;
+    ctx.fillStyle = '#38bdf8';
+    ctx.strokeStyle = '#1e1b4b';
+    ctx.lineWidth = Math.max(1.8, size * 0.025);
+    ctx.beginPath();
+    ctx.moveTo(r * 0.72, eyeY - r * 0.56 + swDrop);
+    ctx.quadraticCurveTo(r * 0.9, eyeY - r * 0.22 + swDrop, r * 0.72, eyeY - r * 0.14 + swDrop);
+    ctx.quadraticCurveTo(r * 0.54, eyeY - r * 0.22 + swDrop, r * 0.72, eyeY - r * 0.56 + swDrop);
+    ctx.fill(); ctx.stroke();
+    ctx.lineWidth = Math.max(2.5, size * 0.045);
   }
 
   if (happy) {
@@ -615,7 +665,7 @@ function drawCartoonEnemy(ctx, x, y, size, enemy, time) {
     ctx.beginPath(); ctx.arc(eyeSep * 1.35, eyeY + r * 0.3, r * 0.17, 0, Math.PI * 2); ctx.fill();
   }
 
-  if (!happy && enemy.discoTimer <= 0 && enemy.frostedTimer <= 0) {
+  if (!happy && enemy.discoTimer <= 0 && enemy.frostedTimer <= 0 && !stunnedLowHp) {
     ctx.strokeStyle = '#1e1b4b';
     ctx.lineWidth = Math.max(2.5, size * 0.05);
     ctx.beginPath();
@@ -632,6 +682,11 @@ function drawCartoonEnemy(ctx, x, y, size, enemy, time) {
   if (happy || enemy.discoTimer > 0 || enemy.hitFlash > 0) {
     ctx.fillStyle = '#fb7185';
     ctx.arc(0, eyeY + r * 0.42, r * 0.3, 0, Math.PI);
+    ctx.fill(); ctx.stroke();
+  } else if (stunnedLowHp) {
+    // Surprised cartoon "O" mouth when almost cheered!
+    ctx.fillStyle = '#fb7185';
+    ctx.ellipse(0, eyeY + r * 0.52, r * 0.18, r * 0.22, 0, 0, Math.PI * 2);
     ctx.fill(); ctx.stroke();
   } else {
     ctx.arc(0, eyeY + r * 0.62, r * 0.26, Math.PI * 1.15, Math.PI * 1.85);
@@ -1216,6 +1271,115 @@ function drawCartoonProp(ctx, x, y, size, prop, time) {
     ctx.font = `${Math.max(14, Math.floor(size * 0.34))}px sans-serif`;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText('🛡️', 0, 2);
+  } else if (prop.kind === 'barrel') {
+    // Explosive Fizzy Soda-Pop Barrel (classic Doom/Bulletstorm chain-reaction joy!)
+    const fizzSpeed = prop.fuseTimer > 0 ? 38 : 11;
+    const shakeAmt = prop.fuseTimer > 0 ? r * 0.14 : r * 0.03;
+    const sx = Math.sin(time * fizzSpeed + prop.x) * shakeAmt;
+    ctx.translate(sx, r * 0.12);
+    ctx.rotate(Math.sin(time * (fizzSpeed * 0.7) + prop.y) * (prop.fuseTimer > 0 ? 0.14 : 0.035));
+
+    // Ground shadow
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.25)';
+    ctx.beginPath(); ctx.ellipse(0, r * 0.92, r * 0.85, r * 0.2, 0, 0, Math.PI * 2); ctx.fill();
+
+    ctx.strokeStyle = '#1e1b4b'; ctx.lineWidth = Math.max(2.5, size * 0.044);
+    const flash = prop.fuseTimer > 0 && Math.floor(time * 26) % 2 === 0;
+    // Barrel drum body
+    ctx.fillStyle = flash ? '#fef08a' : '#ef4444';
+    ctx.beginPath(); ctx.roundRect(-r * 0.68, -r * 0.82, r * 1.36, r * 1.66, r * 0.28); ctx.fill(); ctx.stroke();
+    // Bright cyan/white fizzy stripe band
+    ctx.fillStyle = flash ? '#ffffff' : '#38bdf8';
+    ctx.fillRect(-r * 0.66, -r * 0.24, r * 1.32, r * 0.56);
+    ctx.beginPath(); ctx.moveTo(-r * 0.66, -r * 0.24); ctx.lineTo(r * 0.66, -r * 0.24);
+    ctx.moveTo(-r * 0.66, r * 0.32); ctx.lineTo(r * 0.66, r * 0.32); ctx.stroke();
+    // Bubbling soda foam cap!
+    ctx.fillStyle = '#fffbeb';
+    ctx.beginPath();
+    ctx.arc(-r * 0.34, -r * 0.82, r * 0.26, 0, Math.PI * 2);
+    ctx.arc(0, -r * 0.94, r * 0.3, 0, Math.PI * 2);
+    ctx.arc(r * 0.34, -r * 0.82, r * 0.24, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+    // Rising fizz bubble
+    const fbY = -r * (1.1 + ((time * 1.8 + prop.x) % 0.7));
+    ctx.fillStyle = '#bae6fd';
+    ctx.beginPath(); ctx.arc(Math.sin(time * 8 + prop.y) * r * 0.22, fbY, r * 0.14, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // Crisp 💥 icon
+    ctx.font = `900 ${Math.max(13, Math.floor(size * 0.28))}px sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('💥', 0, r * 0.04);
+  } else if (prop.kind === 'pinata') {
+    // Destructible Rainbow Star Piñata (pops into healing Cupcake + Power-Up!)
+    const sway = Math.sin(time * 4.5 + prop.x) * (prop.hitFlash > 0 ? 0.35 : 0.12);
+    const bob = Math.sin(time * 5 + prop.y) * r * 0.14;
+    ctx.translate(0, -r * 0.1 + bob);
+    ctx.rotate(sway);
+    ctx.strokeStyle = '#1e1b4b'; ctx.lineWidth = Math.max(2.5, size * 0.04);
+    // Hanging party ribbon above
+    ctx.beginPath(); ctx.moveTo(0, -r * 0.92); ctx.lineTo(0, -r * 1.45); ctx.stroke();
+    // Fluttering colorful paper tassels underneath
+    const tasselCols = ['#f43f5e', '#facc15', '#38bdf8', '#4ade80'];
+    tasselCols.forEach((col, ti) => {
+      const tx = (-0.42 + ti * 0.28) * r;
+      ctx.strokeStyle = col; ctx.lineWidth = Math.max(3, size * 0.045);
+      ctx.beginPath(); ctx.moveTo(tx, r * 0.65); ctx.lineTo(tx + Math.sin(time * 9 + ti) * r * 0.14, r * 1.08); ctx.stroke();
+    });
+    // Rainbow star body
+    ctx.strokeStyle = '#1e1b4b'; ctx.lineWidth = Math.max(2.5, size * 0.04);
+    ctx.fillStyle = prop.hitFlash > 0 ? '#ffffff' : '#f472b6';
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const rr = i % 2 === 0 ? r * 0.95 : r * 0.48;
+      const a = -Math.PI / 2 + (i * Math.PI) / 5;
+      if (i === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    }
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    // Inner festive rainbow stripe circle
+    ctx.fillStyle = '#fde047';
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.42, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.2, 0, Math.PI * 2); ctx.fill();
+    // Tiny label cleanly above the ribbon!
+    if (size > 38) {
+      ctx.font = `900 ${Math.max(10, Math.floor(size * 0.15))}px "Trebuchet MS", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#1e1b4b';
+      ctx.fillText('🪅 SMASH!', 0, -r * 1.58);
+    }
+  } else if (prop.kind === 'secret_duck') {
+    // Hidden Secret Crowned Golden Rubber Ducky ("Secrets Galore!")
+    const bob = Math.sin(time * 6 + prop.x) * r * 0.18;
+    ctx.translate(0, bob);
+    // Pulsing golden treasure aura
+    const aura = 1 + Math.sin(time * 7) * 0.12;
+    ctx.fillStyle = 'rgba(253, 224, 71, 0.45)';
+    ctx.beginPath(); ctx.arc(0, 0, r * 1.25 * aura, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#1e1b4b'; ctx.lineWidth = Math.max(2.5, size * 0.042);
+    // Golden duck body + wing
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath(); ctx.ellipse(0, r * 0.32, r * 0.72, r * 0.48, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fde047';
+    ctx.beginPath(); ctx.ellipse(-r * 0.06, r * 0.32, r * 0.36, r * 0.22, -0.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // Duck head
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath(); ctx.arc(r * 0.22, -r * 0.28, r * 0.46, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // Orange beak
+    ctx.fillStyle = '#f97316';
+    ctx.beginPath(); ctx.ellipse(r * 0.68, -r * 0.2, r * 0.26, r * 0.14, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // Happy eye
+    ctx.fillStyle = '#1e1b4b';
+    ctx.beginPath(); ctx.arc(r * 0.34, -r * 0.36, r * 0.09, 0, Math.PI * 2); ctx.fill();
+    // Mini golden sparkle crown!
+    ctx.fillStyle = '#fb923c';
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.05, -r * 0.68); ctx.lineTo(r * 0.04, -r * 1.05); ctx.lineTo(r * 0.22, -r * 0.82);
+    ctx.lineTo(r * 0.4, -r * 1.05); ctx.lineTo(r * 0.48, -r * 0.68); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    // Twinkling ✨
+    ctx.font = `${Math.max(12, Math.floor(size * 0.24))}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText('✨', -r * 0.82, -r * 0.6 + Math.sin(time * 8) * 5);
   }
 
   ctx.restore();
@@ -1447,6 +1611,104 @@ function drawWeaponViewmodel(ctx, w, h, weaponId, recoil, walkBob, time, muzzleF
   ctx.restore();
 }
 
+// Bulletstorm-Inspired Cartoon Super Spring-Shoe Boing Kick! (Right-Click / X)
+function drawSpringKick(ctx, w, h, kickAnim) {
+  if (kickAnim <= 0) return;
+  ctx.save();
+  // Instant-punch impact curve: full extension at kickAnim 1.0..0.72 (shines during hit-stop!), then springs cleanly back!
+  const k = Math.max(0, Math.min(1, kickAnim));
+  const thrust = k > 0.72 ? 0.92 + 0.08 * Math.sin(((1 - k) / 0.28) * Math.PI) : Math.pow(k / 0.72, 1.25);
+  const startX = w * 0.24;
+  const startY = h + 45;
+  const tipX = w * 0.48;
+  const tipY = h * 0.54;
+  const curX = startX + (tipX - startX) * thrust;
+  const curY = startY + (tipY - startY) * thrust;
+
+  // Comic starburst impact shockwave at peak thrust!
+  if (thrust > 0.6) {
+    ctx.save();
+    ctx.translate(curX + 18, curY - 12);
+    ctx.fillStyle = 'rgba(253, 224, 71, 0.72)';
+    ctx.strokeStyle = '#1e1b4b';
+    ctx.lineWidth = 4;
+    const spikes = 10;
+    const outerR = 76 * thrust;
+    const innerR = 38 * thrust;
+    ctx.beginPath();
+    for (let i = 0; i < spikes * 2; i++) {
+      const rr = i % 2 === 0 ? outerR : innerR;
+      const a = (i * Math.PI) / spikes;
+      if (i === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    }
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+
+  // Coiled yellow cartoon spring stretching from bottom-left to the shoe!
+  const coils = 7;
+  const dx = curX - startX;
+  const dy = curY - startY;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len;
+  const ny = dx / len;
+  ctx.strokeStyle = '#1e1b4b';
+  ctx.lineWidth = 18;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(startX, startY);
+  for (let i = 1; i < coils; i++) {
+    const t = i / coils;
+    const side = i % 2 === 0 ? 1 : -1;
+    ctx.lineTo(startX + dx * t + nx * side * 24, startY + dy * t + ny * side * 24);
+  }
+  ctx.lineTo(curX, curY);
+  ctx.stroke();
+
+  ctx.strokeStyle = '#facc15';
+  ctx.lineWidth = 9;
+  ctx.stroke();
+
+  // Giant Chunky Cartoon Red High-Top Sneaker Sole!
+  ctx.translate(curX, curY);
+  ctx.rotate(-0.22 + thrust * 0.14);
+  const sc = 0.72 + thrust * 0.42;
+  ctx.scale(sc, sc);
+  ctx.strokeStyle = '#1e1b4b';
+  ctx.lineWidth = 6;
+  // White rubber sole
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.roundRect(-58, -74, 116, 152, 44);
+  ctx.fill(); ctx.stroke();
+  // Red sneaker tread
+  ctx.fillStyle = '#ef4444';
+  ctx.beginPath();
+  ctx.roundRect(-44, -60, 88, 124, 34);
+  ctx.fill(); ctx.stroke();
+  // Zig-zag sneaker tread stripes
+  ctx.strokeStyle = '#fde047';
+  ctx.lineWidth = 6;
+  for (let ty = -34; ty <= 44; ty += 26) {
+    ctx.beginPath();
+    ctx.moveTo(-30, ty); ctx.lineTo(0, ty - 10); ctx.lineTo(30, ty);
+    ctx.stroke();
+  }
+  // White toe-cap star
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = '#1e1b4b';
+  ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.arc(0, -14, 20, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.font = '900 22px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('⭐', 0, -13);
+
+  ctx.restore();
+}
+
 window.CartoonArt = {
   TEX_SIZE,
   buildWallTextures,
@@ -1456,4 +1718,5 @@ window.CartoonArt = {
   drawCartoonProp,
   drawProjectile,
   drawWeaponViewmodel,
+  drawSpringKick,
 };

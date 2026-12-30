@@ -252,6 +252,53 @@ class CartoonAudio {
     });
   }
 
+  playHitConfirm(comboCount = 0, isCrit = false) {
+    // Crispy rising dopamine hit-tick (Reddit's #1 recreational FPS juice secret!)
+    const base = isCrit ? 1280 : 760 + Math.min(8, comboCount) * 55;
+    this.playTone(base, base * 1.28, 0.055, 'triangle', isCrit ? 0.16 : 0.1);
+    if (isCrit) {
+      this.playTone(base * 1.5, base * 1.85, 0.09, 'sine', 0.14, 0.03);
+    }
+  }
+
+  playKick() {
+    // Bulletstorm cartoon spring-shoe "WHOOSH-BOING-THWACK!"
+    this.playTone(160, 480, 0.12, 'sawtooth', 0.15);
+    this.playTone(220, 90, 0.15, 'triangle', 0.16, 0.03);
+    this.playNoise(0.11, 0.16, 650);
+  }
+
+  playParry() {
+    // Ultrakill-style crisp cartoon "DING-RETURN!" bell!
+    this.playTone(987.77, 1567.98, 0.12, 'sine', 0.18);
+    this.playTone(1318.5, 2093, 0.18, 'triangle', 0.14, 0.04);
+  }
+
+  playBarrelBoom() {
+    // Fizzy Soda-Pop Barrel "FIZZ-KA-BOOOOM!"
+    this.playTone(180, 45, 0.34, 'sawtooth', 0.22);
+    this.playTone(320, 90, 0.24, 'triangle', 0.16, 0.03);
+    this.playNoise(0.32, 0.22, 720);
+    // Confetti sparkle chimes on top!
+    [784, 988, 1175, 1568].forEach((f, i) => {
+      this.playTone(f, f * 1.05, 0.11, 'sine', 0.09, 0.07 + i * 0.035);
+    });
+  }
+
+  playHatPop() {
+    // Classic hollow cartoon cork "POP!"
+    this.playTone(340, 1120, 0.075, 'sine', 0.16);
+  }
+
+  playSecretDuck() {
+    // Royal Golden Rubber Ducky Secret Fanfare ("QUACK-QUACK-TADAAA!")
+    this.playTone(760, 920, 0.07, 'sawtooth', 0.12);
+    this.playTone(920, 680, 0.08, 'sawtooth', 0.12, 0.07);
+    [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => {
+      this.playTone(f, f, 0.18, 'triangle', 0.14, 0.15 + i * 0.065);
+    });
+  }
+
   playVictory() {
     const melody = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5, 1318.5, 1567.98];
     melody.forEach((f, i) => {

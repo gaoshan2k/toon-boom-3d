@@ -53,6 +53,9 @@
   const scoreVal = document.getElementById('score-val');
   const cheeredVal = document.getElementById('cheered-val');
   const crittersVal = document.getElementById('critters-val');
+  const secretsVal = document.getElementById('secrets-val');
+  const skillshotFeed = document.getElementById('skillshot-feed');
+  const chkShake = document.getElementById('chk-shake');
   const activeWeaponPill = document.getElementById('active-weapon-pill');
   const weaponsBar = document.getElementById('weapons-bar');
   const minimapFrame = document.getElementById('minimap-frame');
@@ -68,7 +71,7 @@
   let stageIndex = 0;
   let stage = null;
   let layerIndex = 0;
-  let layersState = []; // Per-layer runtime maps, props, pickups, teleporters, jumpPads
+  let layersState = []; // Per-layer runtime maps, props, pickups, barrels, pinatas, secrets, teleporters, jumpPads
 
   let player = {
     x: 2.2,
@@ -81,6 +84,7 @@
     walkBob: 0,
     invuln: 0,
     bonkShake: 0,
+    camShake: 0,
     warpFlash: 0,
     warpColor: '#38bdf8',
     teleportCooldown: 0,
@@ -96,6 +100,10 @@
   let weaponCooldown = 0;
   let weaponRecoil = 0;
   let muzzleFlash = 0;
+  let kickCooldown = 0;
+  let kickAnim = 0;
+  let hitStopTimer = 0;
+  let screenShakeEnabled = chkShake ? chkShake.checked : true;
 
   let score = 0;
   let stageStartScore = 0;
@@ -148,6 +156,40 @@
     unlockToast.textContent = msg;
     unlockToast.classList.remove('hidden');
     toastTimer = duration;
+  }
+
+  function triggerHitStop(sec = 0.038) {
+    hitStopTimer = Math.max(hitStopTimer, Math.min(0.05, sec));
+  }
+
+  function pushSkillshot(label, bonusPts = 0, styleClass = '') {
+    if (bonusPts > 0) {
+      score += bonusPts;
+      scoreVal.textContent = String(score);
+    }
+    if (!skillshotFeed) return;
+    const chip = document.createElement('div');
+    chip.className = 'skill-chip' + (styleClass ? ' ' + styleClass : '');
+    chip.textContent = label;
+    skillshotFeed.appendChild(chip);
+    while (skillshotFeed.children.length > 4) {
+      skillshotFeed.removeChild(skillshotFeed.firstChild);
+    }
+    setTimeout(() => {
+      if (chip.parentNode === skillshotFeed) skillshotFeed.removeChild(chip);
+    }, 2600);
+  }
+
+  function getSecretCounts() {
+    let found = 0;
+    let total = 0;
+    for (const l of layersState) {
+      for (const s of (l.secrets || [])) {
+        total++;
+        if (s.collected) found++;
+      }
+    }
+    return { found, total };
   }
 
   function isWall(mx, my, lIdx = layerIndex) {
@@ -321,6 +363,11 @@
     const tamedCritters = allCritters.filter((c) => c.cheered).length;
     crittersVal.textContent = `${tamedCritters}/${allCritters.length}`;
 
+    if (secretsVal) {
+      const sec = getSecretCounts();
+      secretsVal.textContent = `${sec.found}/${sec.total}`;
+    }
+
     if (!puzzleSolved) {
       objectiveText.textContent = stage.puzzlePrompt;
       puzzleDots.innerHTML = switches.map((sw) => {
@@ -386,6 +433,29 @@
       teleporters: (l.teleporters || []).map((t) => ({ ...t })),
       jumpPads: (l.jumpPads || []).map((j) => ({ ...j, kind: 'jumppad' })),
       powerups: (l.powerups || []).map((p) => ({ ...p, collected: false })),
+      barrels: (l.barrels || []).map((b) => ({
+        ...b,
+        kind: 'barrel',
+        exploded: false,
+        fuseTimer: 0,
+        chainDepth: 0,
+        slideVx: 0,
+        slideVy: 0,
+        slideTimer: 0,
+      })),
+      pinatas: (l.pinatas || []).map((p) => ({
+        ...p,
+        kind: 'pinata',
+        hp: 3,
+        maxHp: 3,
+        smashed: false,
+        hitFlash: 0,
+      })),
+      secrets: (l.secrets || []).map((s) => ({
+        ...s,
+        kind: 'secret_duck',
+        collected: false,
+      })),
       scenicProps: (l.scenicProps || []).map((p) => ({ ...p })),
       cupcakes: (l.cupcakes || []).map((c) => ({ ...c, kind: 'cupcake', collected: false })),
       bananaPeels: [],
@@ -415,6 +485,7 @@
     player.turboTimer = 0;
     player.invuln = 0;
     player.bonkShake = 0;
+    player.camShake = 0;
     player.warpFlash = 0;
     player.teleportCooldown = 0;
     player.jumpZ = 0;
@@ -422,6 +493,11 @@
     player.launchVx = 0;
     player.launchVy = 0;
     player.strafeRoll = 0;
+
+    kickCooldown = 0;
+    kickAnim = 0;
+    hitStopTimer = 0;
+    if (skillshotFeed) skillshotFeed.innerHTML = '';
 
     puzzleSolved = false;
     gateGraceTimer = 0;
@@ -447,6 +523,10 @@
       maxHp: e.hp,
       cheered: false,
       cheerFloat: 0,
+      hatPopped: false,
+      yeetVx: 0,
+      yeetVy: 0,
+      yeetTimer: 0,
       awake: false,
       critterAggro: false,
       wanderAngle: Math.random() * Math.PI * 2,
@@ -674,8 +754,11 @@
   function findAimTarget() {
     let bestTarget = null;
     let bestDelta = 0.14;
+    const L = curLayer();
     const targets = [
       ...enemies.filter((e) => !e.cheered && e.layer === layerIndex),
+      ...(L.barrels || []).filter((b) => !b.exploded),
+      ...(L.pinatas || []).filter((p) => !p.smashed),
       ...(!puzzleSolved && layerIndex === 0 ? switches.filter((s) => !s.activated) : []),
     ];
     for (const t of targets) {
@@ -733,6 +816,210 @@
     }
   }
 
+  function doCartoonHop() {
+    if (mode !== 'playing' || player.jumpZ > 0.04) return;
+    player.jumpVz = 4.9;
+    audio.playTone(250, 520, 0.11, 'sine', 0.1);
+  }
+
+  function collectSecret(duck) {
+    if (!duck || duck.collected) return;
+    duck.collected = true;
+    audio.playSecretDuck();
+    triggerHitStop(0.035);
+    spawnParticles(duck.x, duck.y, ['#fde047', '#facc15', '#f472b6', '#ffffff'], 34);
+    spawnFloatText(duck.x, duck.y, '🦆 SECRET DUCKY! +300', '#fde047');
+    pushSkillshot('🦆 SECRET DUCKY! +300', 300, 'secret');
+    const sec = getSecretCounts();
+    showToast(`🦆 SECRET GOLDEN RUBBER DUCKY FOUND! (${sec.found}/${sec.total})`, 3.0);
+    updateHud();
+  }
+
+  function hitPinata(pinata, dmg = 1) {
+    if (!pinata || pinata.smashed) return;
+    pinata.hp -= dmg;
+    pinata.hitFlash = 0.2;
+    audio.playHitConfirm(combo, pinata.hp <= 0);
+    crosshair.classList.add('hit-pop');
+    setTimeout(() => crosshair.classList.remove('hit-pop'), 95);
+    spawnParticles(pinata.x, pinata.y, ['#f472b6', '#fde047', '#38bdf8', '#4ade80'], 12);
+
+    if (pinata.hp <= 0) {
+      pinata.smashed = true;
+      audio.playMegaPop();
+      triggerHitStop(0.038);
+      player.camShake = Math.max(player.camShake, 0.45);
+      spawnParticles(pinata.x, pinata.y, ['#f43f5e', '#facc15', '#4ade80', '#38bdf8', '#c084fc', '#ffffff'], 40);
+      spawnFloatText(pinata.x, pinata.y, '🪅 PIÑATA PARTY!!', '#f472b6');
+      pushSkillshot('🪅 PIÑATA PARTY! +150', 150, 'secret');
+
+      const L = curLayer();
+      const cx = !isWall(pinata.x + 0.35, pinata.y) ? pinata.x + 0.35 : pinata.x;
+      const px = !isWall(pinata.x - 0.35, pinata.y) ? pinata.x - 0.35 : pinata.x;
+      L.cupcakes.push({ kind: 'cupcake', x: cx, y: pinata.y, collected: false });
+      L.powerups.push({ kind: Math.random() < 0.55 ? 'turbo' : 'shield', x: px, y: pinata.y, collected: false });
+    } else {
+      spawnFloatText(pinata.x, pinata.y, 'WHACK! 🪅', '#facc15');
+    }
+  }
+
+  function explodeBarrel(barrel, chainDepth = 0, isYeetStrike = false) {
+    if (!barrel || barrel.exploded) return;
+    barrel.exploded = true;
+    barrel.fuseTimer = 0;
+    barrel.slideTimer = 0;
+
+    audio.playBarrelBoom();
+    triggerHitStop(0.042);
+    player.camShake = Math.max(player.camShake, 0.92);
+    spawnParticles(barrel.x, barrel.y, ['#ef4444', '#fde047', '#38bdf8', '#f472b6', '#ffffff'], 46);
+    spawnFloatText(barrel.x, barrel.y, chainDepth > 0 ? '🥤 CHAIN FIZZ-BOOM!! 💥' : '🥤 FIZZ-BOOM! 💥', '#f43f5e');
+
+    let hitCount = 0;
+    for (const e of enemies) {
+      if (e.cheered || e.layer !== layerIndex) continue;
+      const dx = e.x - barrel.x;
+      const dy = e.y - barrel.y;
+      const d = Math.hypot(dx, dy);
+      if (d < 3.75) {
+        hitCount++;
+        const ang = Math.atan2(dy, dx);
+        hitEnemy(e, {
+          damage: 90,
+          kind: 'barrel',
+          vx: Math.cos(ang) * 9,
+          vy: Math.sin(ang) * 9,
+          splash: 0,
+          knockback: 1.15,
+          word: 'FIZZ-BLASTED! 🥤',
+          isSplash: true,
+        });
+      }
+    }
+
+    // Domino chain-react any neighboring Fizzy Soda Barrels!
+    const L = curLayer();
+    for (const other of (L.barrels || [])) {
+      if (!other.exploded && other !== barrel && other.fuseTimer <= 0) {
+        if (Math.hypot(other.x - barrel.x, other.y - barrel.y) < 4.1) {
+          other.fuseTimer = 0.14;
+          other.chainDepth = chainDepth + 1;
+        }
+      }
+    }
+
+    // Also smash any Rainbow Piñatas caught in the fizz blast!
+    for (const pn of (L.pinatas || [])) {
+      if (!pn.smashed && Math.hypot(pn.x - barrel.x, pn.y - barrel.y) < 3.4) {
+        hitPinata(pn, 3);
+      }
+    }
+
+    if (isYeetStrike) {
+      pushSkillshot('🎳 BARREL STRIKE! +250', 250, 'crit');
+    } else if (chainDepth >= 1) {
+      pushSkillshot('🥤 CHAIN BOOM! +250', 250, 'crit');
+    } else if (hitCount >= 2) {
+      pushSkillshot(`💥 MULTI-FIZZ x${hitCount}! +200`, 200, 'crit');
+    } else if (hitCount === 1) {
+      pushSkillshot('🥤 SODA-POP BOOM! +100', 100);
+    }
+  }
+
+  // Bulletstorm Spring-Shoe Boing Kick + Ultrakill Projectile Parry! (Right-Click / X)
+  function doBoingKick() {
+    if (mode !== 'playing' || kickCooldown > 0) return;
+    kickCooldown = 0.5;
+    kickAnim = 1.0;
+    audio.playKick();
+    player.camShake = Math.max(player.camShake, 0.28);
+
+    const fdx = Math.cos(player.angle);
+    const fdy = Math.sin(player.angle);
+    const inFrontCone = (tx, ty, maxDist, maxCone = 0.72) => {
+      const dx = tx - player.x;
+      const dy = ty - player.y;
+      const d = Math.hypot(dx, dy);
+      if (d > maxDist) return false;
+      let diff = Math.atan2(dy, dx) - player.angle;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      return Math.abs(diff) < maxCone;
+    };
+
+    // 1. Ultrakill-Style Projectile PARRY! ("RETURN TO SENDER!")
+    let parriedAny = false;
+    for (const p of projectiles) {
+      if (!p.fromPlayer && inFrontCone(p.x, p.y, 2.95, 0.85)) {
+        p.fromPlayer = true;
+        p.vx = fdx * 15.0;
+        p.vy = fdy * 15.0;
+        p.damage = 72;
+        p.knockback = 1.25;
+        p.word = 'PARRIED! ↩️';
+        p.parried = true;
+        p.life = 2.6;
+        parriedAny = true;
+        spawnParticles(p.x, p.y, ['#38bdf8', '#fde047', '#ffffff'], 20);
+        spawnFloatText(p.x, p.y, '↩️ PARRY!!', '#38bdf8');
+      }
+    }
+    if (parriedAny) {
+      audio.playParry();
+      triggerHitStop(0.044);
+      pushSkillshot('↩️ RETURN TO SENDER! +200', 200, 'crit');
+    }
+
+    const L = curLayer();
+
+    // 2. Kick Fizzy Soda Barrels -> Barrel Bowling straight into enemies!
+    for (const b of (L.barrels || [])) {
+      if (!b.exploded && inFrontCone(b.x, b.y, 2.75)) {
+        b.slideVx = fdx * 11.5;
+        b.slideVy = fdy * 11.5;
+        b.slideTimer = 0.45;
+        b.kicked = true;
+        spawnParticles(b.x, b.y, ['#fde047', '#38bdf8', '#ffffff'], 14);
+        spawnFloatText(b.x, b.y, '🎳 BARREL BOWL!', '#fde047');
+        audio.playHitConfirm(combo, false);
+      }
+    }
+
+    // 3. Kick Rainbow Piñatas -> Instant 1-Kick Smash!
+    for (const pn of (L.pinatas || [])) {
+      if (!pn.smashed && inFrontCone(pn.x, pn.y, 2.75)) {
+        hitPinata(pn, 3);
+      }
+    }
+
+    // 4. Bulletstorm Yeet Kick on Enemies & Critters!
+    let yeetedCount = 0;
+    for (const e of enemies) {
+      if (e.cheered || e.layer !== layerIndex) continue;
+      if (inFrontCone(e.x, e.y, e.isBoss ? 3.1 : 2.85)) {
+        yeetedCount++;
+        if (e.isCritter && !e.critterAggro) alertCritter(e, true);
+        e.yeetVx = fdx * (e.isBoss ? 5.2 : 13.8);
+        e.yeetVy = fdy * (e.isBoss ? 5.2 : 13.8);
+        e.yeetTimer = e.isBoss ? 0.22 : 0.56;
+        e.dizzyTimer = Math.max(e.dizzyTimer, e.isBoss ? 0.6 : 1.5);
+        hitEnemy(e, {
+          damage: 20,
+          kind: 'kick',
+          vx: fdx * 6,
+          vy: fdy * 6,
+          splash: 0,
+          knockback: 0.4,
+          word: '🥾 BOING-YEET!',
+        });
+      }
+    }
+    if (yeetedCount > 0) {
+      triggerHitStop(0.036);
+      pushSkillshot(yeetedCount > 1 ? `🥾 MULTI-YEET x${yeetedCount}! +100` : '🥾 BOING YEET! +50', yeetedCount > 1 ? 100 : 50);
+    }
+  }
+
   function tryInteract() {
     if (mode !== 'playing' || puzzleSolved || layerIndex !== 0) return;
     let best = null;
@@ -768,17 +1055,43 @@
       score += 150;
       triggeredMegaPop = true;
       audio.playMegaPop();
+      triggerHitStop(0.038);
       spawnParticles(enemy.x, enemy.y, ['#7dd3fc', '#f472b6', '#fde047', '#4ade80', '#ffffff'], 28);
       spawnFloatText(enemy.x, enemy.y, '💥 MEGA-POP! +150', '#38bdf8');
-    } else {
+      pushSkillshot('🫧 MEGA-POP COMBO! +150', 0, 'crit');
+    } else if (proj.kind !== 'barrel' && proj.kind !== 'kick' && proj.kind !== 'sneeze') {
       audio.playSplat(proj.kind);
     }
 
+    // 15% Joyful Super Giggle Crits (28% during ⚡ Giggle Turbo!)
+    const critChance = player.turboTimer > 0 ? 0.28 : 0.15;
+    const isCrit = proj.damage > 0 && !proj.isSplash && Math.random() < critChance;
+    const critMult = isCrit ? 1.75 : 1.0;
+
+    if (proj.damage > 0) {
+      audio.playHitConfirm(combo, isCrit);
+    }
+
     const shrinkBonus = enemy.shrinkTimer > 0 ? 1.35 : 1.0;
-    enemy.hp -= Math.round((proj.damage + bonusDmg) * shrinkBonus);
+    enemy.hp -= Math.round((proj.damage + bonusDmg) * shrinkBonus * critMult);
     enemy.hitFlash = 0.2;
     enemy.awake = true;
     if (enemy.sneezeWindup > 0) enemy.sneezeWindup = Math.min(1.25, enemy.sneezeWindup + 0.35);
+
+    if (isCrit && !triggeredMegaPop) {
+      spawnParticles(enemy.x, enemy.y, ['#f472b6', '#fde047', '#38bdf8', '#ffffff'], 18);
+      spawnFloatText(enemy.x, enemy.y, '✨ SUPER CRIT! ✨', '#f472b6');
+      pushSkillshot('✨ SUPER GIGGLE CRIT! +50', 50, 'crit');
+    }
+
+    // Poppable Silly Cartoon Hats when Grumps drop <= 50% HP!
+    if (!enemy.isBoss && !enemy.isCritter && !enemy.hatPopped && enemy.hp > 0 && enemy.hp <= enemy.maxHp * 0.5) {
+      enemy.hatPopped = true;
+      audio.playHatPop();
+      spawnParticles(enemy.x, enemy.y, ['#fde047', '#f43f5e', '#38bdf8', '#ffffff'], 16);
+      spawnFloatText(enemy.x, enemy.y, '🎩 HAT POPPED!', '#38bdf8');
+      pushSkillshot('🎩 HAT POPPED! +75', 75);
+    }
 
     const effectScale = enemy.isBoss ? (enemy.stunResist > 0 ? 0.0 : 0.35) : 1.0;
 
@@ -796,7 +1109,7 @@
             other.hitFlash = 0.16;
             spawnFloatText(other.x, other.y, 'CREAM SPLASH!', '#fffbeb');
             if (other.hp <= 0) {
-              hitEnemy(other, { damage: 0, kind: 'pie', vx: 0, vy: 0, splash: 0, knockback: 0, word: 'SPLASH-GIGGLE!' });
+              hitEnemy(other, { damage: 0, kind: 'pie', vx: 0, vy: 0, splash: 0, knockback: 0, word: 'SPLASH-GIGGLE!', isSplash: true });
             }
           }
         }
@@ -837,6 +1150,8 @@
         enemy.bossPhase = 2;
         enemy.stunResist = 2.5;
         audio.playBossPhase();
+        triggerHitStop(0.045);
+        player.camShake = Math.max(player.camShake, 0.7);
         showToast('🥦 PHASE 2: BROCCOLI TANTRUM! 👑', 3.0);
         showMascot('King Grump-a-Lot summoned 2 Sprouts & refreshed Cupcakes! Warp up Stairs for Turbo!', 6);
         const spawns = stage.bossSproutSpawns || [{ x: 13.5, y: 5.5 }, { x: 13.5, y: 11.5 }];
@@ -844,7 +1159,8 @@
           enemies.push({
             layer: 0, kind: 'sprout', name: si === 0 ? 'Grumpy Sprout' : 'Mini Sprout',
             x: sp.x, y: sp.y, hp: 50, maxHp: 50, color: '#86efac', speed: 1.35, shoots: false,
-            cheered: false, cheerFloat: 0, awake: true, isSummon: true, bobOffset: si * 2 + 1,
+            cheered: false, cheerFloat: 0, hatPopped: false, yeetVx: 0, yeetVy: 0, yeetTimer: 0,
+            awake: true, isSummon: true, bobOffset: si * 2 + 1,
             hitFlash: 0, frostedTimer: 0, bubbleTimer: 0, dizzyTimer: 0, discoTimer: 0, shrinkTimer: 0,
             slipTimer: 0, stunResist: 0, wanderDir: si === 0 ? 1 : -1, shootTimer: 2,
             quips: ['SQUEAK!', 'HEHE!', 'TICKLES!'],
@@ -856,16 +1172,22 @@
         enemy.speed = 1.45;
         enemy.stunResist = 2.5;
         audio.playBossPhase();
+        triggerHitStop(0.045);
+        player.camShake = Math.max(player.camShake, 0.75);
         showToast('🩲 PHASE 3: TICKLE OVERLOAD! 👑', 3.0);
         showMascot('HAHAHA! His polka-dot boxers popped out! Just a few more silly blasts!', 6);
       }
     }
 
     crosshair.classList.add('hit-pop');
-    setTimeout(() => crosshair.classList.remove('hit-pop'), 90);
+    if (isCrit) crosshair.classList.add('crit-pop');
+    setTimeout(() => {
+      crosshair.classList.remove('hit-pop');
+      crosshair.classList.remove('crit-pop');
+    }, isCrit ? 130 : 95);
 
     spawnParticles(enemy.x, enemy.y, ['#fde047', '#f472b6', '#38bdf8', '#ffffff'], 12);
-    if (!triggeredMegaPop) {
+    if (!triggeredMegaPop && !isCrit) {
       const quip = Math.random() < 0.45
         ? enemy.quips[Math.floor(Math.random() * enemy.quips.length)]
         : proj.word;
@@ -878,6 +1200,7 @@
       enemy.frostedTimer = 0;
       enemy.dizzyTimer = 0;
       enemy.sneezeWindup = 0;
+      enemy.yeetTimer = 0;
 
       if (enemy.isCritter) {
         audio.playCritterTamed();
@@ -898,6 +1221,7 @@
       comboTimer = 4.5;
 
       if (enemy.isBoss) {
+        triggerHitStop(0.05);
         for (const sub of enemies) {
           if (sub.isSummon && !sub.cheered) {
             sub.cheered = true;
@@ -920,16 +1244,28 @@
   }
 
   function update(dt) {
-    time += dt;
-    if (mode !== 'playing') return;
+    if (mode !== 'playing') {
+      time += dt;
+      return;
+    }
 
+    // Crisp Ultrakill/Doom micro hit-stop freeze frame (35-50ms) for tactile crunch!
+    if (hitStopTimer > 0) {
+      hitStopTimer = Math.max(0, hitStopTimer - dt);
+      return;
+    }
+
+    time += dt;
     const L = curLayer();
 
     if (weaponCooldown > 0) weaponCooldown = Math.max(0, weaponCooldown - dt);
     if (weaponRecoil > 0) weaponRecoil = Math.max(0, weaponRecoil - dt * 4.5);
     if (muzzleFlash > 0) muzzleFlash = Math.max(0, muzzleFlash - dt * 9.0);
+    if (kickCooldown > 0) kickCooldown = Math.max(0, kickCooldown - dt);
+    if (kickAnim > 0) kickAnim = Math.max(0, kickAnim - dt * 2.7);
     if (player.invuln > 0) player.invuln = Math.max(0, player.invuln - dt);
     if (player.bonkShake > 0) player.bonkShake = Math.max(0, player.bonkShake - dt * 3.5);
+    if (player.camShake > 0) player.camShake = Math.max(0, player.camShake - dt * 3.4);
     if (player.warpFlash > 0) player.warpFlash = Math.max(0, player.warpFlash - dt * 2.8);
     if (player.teleportCooldown > 0) player.teleportCooldown = Math.max(0, player.teleportCooldown - dt);
     if (gateGraceTimer > 0) gateGraceTimer = Math.max(0, gateGraceTimer - dt);
@@ -964,9 +1300,9 @@
     if (keys['ArrowLeft'] || keys['KeyQ']) player.angle -= turnSpeed * dt;
     if (keys['ArrowRight'] || keys['KeyE']) player.angle += turnSpeed * dt;
 
-    // Serious Sam Arena Movement + Zoomies Sprint + Turbo Speed + Smooth Strafe Tilt!
+    // Breezy Serious Sam Arena Movement + Zoomies Sprint + Turbo Speed + Smooth Strafe Tilt!
     const sprinting = Boolean(keys['ShiftLeft'] || keys['ShiftRight']);
-    const moveSpeed = (sprinting ? 7.2 : 5.1) * (player.turboTimer > 0 ? 1.3 : 1.0);
+    const moveSpeed = (sprinting ? 8.0 : 5.7) * (player.turboTimer > 0 ? 1.3 : 1.0);
     let dx = 0;
     let dy = 0;
     let strafeInput = 0;
@@ -1111,6 +1447,57 @@
       }
     }
 
+    // Collect Secret Golden Rubber Duckies on current layer!
+    for (const dk of (L.secrets || [])) {
+      if (!dk.collected && Math.hypot(dk.x - player.x, dk.y - player.y) < 0.95) {
+        collectSecret(dk);
+      }
+    }
+
+    // Update Fizzy Soda-Pop Barrels (domino chain fuses + Bulletstorm Barrel Bowling!)
+    for (const b of (L.barrels || [])) {
+      if (b.exploded) continue;
+      if (b.slideTimer > 0) {
+        b.slideTimer -= dt;
+        const bx = b.x + b.slideVx * dt;
+        const by = b.y + b.slideVy * dt;
+        let hitSomething = false;
+        if (isWall(bx + Math.sign(b.slideVx) * 0.35, b.y) || isWall(b.x, by + Math.sign(b.slideVy) * 0.35)) {
+          hitSomething = true;
+        } else {
+          b.x = bx;
+          b.y = by;
+          for (const e of enemies) {
+            if (!e.cheered && e.layer === layerIndex && Math.hypot(e.x - b.x, e.y - b.y) < 0.9) {
+              hitSomething = true;
+              break;
+            }
+          }
+          for (const other of (L.barrels || [])) {
+            if (other !== b && !other.exploded && Math.hypot(other.x - b.x, other.y - b.y) < 0.85) {
+              hitSomething = true;
+              break;
+            }
+          }
+        }
+        if (hitSomething || b.slideTimer <= 0) {
+          explodeBarrel(b, 0, Boolean(b.kicked));
+          continue;
+        }
+      }
+      if (b.fuseTimer > 0) {
+        b.fuseTimer -= dt;
+        if (b.fuseTimer <= 0) {
+          explodeBarrel(b, b.chainDepth || 0, false);
+        }
+      }
+    }
+
+    // Update Rainbow Piñatas hit-flash
+    for (const pn of (L.pinatas || [])) {
+      if (!pn.smashed && pn.hitFlash > 0) pn.hitFlash = Math.max(0, pn.hitFlash - dt);
+    }
+
     // Slippery Banana Peels on current layer
     const peels = L.bananaPeels;
     for (let i = peels.length - 1; i >= 0; i--) {
@@ -1130,7 +1517,7 @@
           spawnParticles(e.x, e.y, ['#fde047', '#ffffff'], 14);
           peels.splice(i, 1);
           if (e.hp <= 0) {
-            hitEnemy(e, { damage: 0, kind: 'disco', vx: 0, vy: 0, splash: 0, knockback: 0, word: 'SLIP-GIGGLE!' });
+            hitEnemy(e, { damage: 0, kind: 'disco', vx: 0, vy: 0, splash: 0, knockback: 0, word: 'SLIP-GIGGLE!', isSplash: true });
           } else if (e.isBoss) {
             updateHud();
           }
@@ -1188,6 +1575,33 @@
             }
           }
         }
+        if (!consumed) {
+          for (const b of (L.barrels || [])) {
+            if (!b.exploded && Math.hypot(b.x - p.x, b.y - p.y) < 0.72) {
+              explodeBarrel(b, 0, false);
+              consumed = true;
+              break;
+            }
+          }
+        }
+        if (!consumed) {
+          for (const pn of (L.pinatas || [])) {
+            if (!pn.smashed && Math.hypot(pn.x - p.x, pn.y - p.y) < 0.72) {
+              hitPinata(pn, 1);
+              consumed = true;
+              break;
+            }
+          }
+        }
+        if (!consumed) {
+          for (const dk of (L.secrets || [])) {
+            if (!dk.collected && Math.hypot(dk.x - p.x, dk.y - p.y) < 0.7) {
+              collectSecret(dk);
+              consumed = true;
+              break;
+            }
+          }
+        }
         if (consumed) {
           projectiles.splice(i, 1);
           continue;
@@ -1205,6 +1619,10 @@
         if (consumed) projectiles.splice(i, 1);
       } else {
         if (Math.hypot(player.x - p.x, player.y - p.y) < 0.46) {
+          if (player.jumpZ > 0.48) {
+            // Joyful Cartoon Hop dodge right over incoming projectiles!
+            continue;
+          }
           projectiles.splice(i, 1);
           bonkPlayer();
         }
@@ -1236,6 +1654,47 @@
       if (e.stunResist > 0) e.stunResist -= dt;
       if (e.leapAir > 0) e.leapAir = Math.max(0, e.leapAir - dt * 1.9);
       if (e.sneezeCooldown > 0) e.sneezeCooldown = Math.max(0, e.sneezeCooldown - dt);
+
+      // Bulletstorm Flying Yeet Physics (Wall Bonks + Barrel Strikes!)
+      if (e.yeetTimer > 0) {
+        e.yeetTimer -= dt;
+        const yx = e.x + e.yeetVx * dt;
+        const yy = e.y + e.yeetVy * dt;
+        const radY = 0.38;
+        let hitWallY = false;
+        if (!isWall(yx + Math.sign(e.yeetVx) * radY, e.y, layerIndex)) e.x = yx;
+        else hitWallY = true;
+        if (!isWall(e.x, yy + Math.sign(e.yeetVy) * radY, layerIndex)) e.y = yy;
+        else hitWallY = true;
+
+        e.yeetVx *= Math.max(0, 1 - dt * 3.0);
+        e.yeetVy *= Math.max(0, 1 - dt * 3.0);
+
+        // Did a yeeted enemy smash into a Fizzy Soda Barrel?!
+        for (const b of (L.barrels || [])) {
+          if (!b.exploded && Math.hypot(b.x - e.x, b.y - e.y) < 0.95) {
+            e.yeetTimer = 0;
+            explodeBarrel(b, 0, true);
+            break;
+          }
+        }
+        if (e.cheered) continue;
+
+        if (hitWallY && !e.isBoss) {
+          e.yeetTimer = 0;
+          e.hp -= 24;
+          e.hitFlash = 0.22;
+          audio.playHitConfirm(combo, false);
+          spawnParticles(e.x, e.y, ['#fde047', '#fb923c', '#ffffff'], 16);
+          spawnFloatText(e.x, e.y, '🧱 WALL BONK! +75', '#fb923c');
+          pushSkillshot('🧱 WALL BONK! +75', 75);
+          if (e.hp <= 0) {
+            hitEnemy(e, { damage: 0, kind: 'kick', vx: 0, vy: 0, splash: 0, knockback: 0, word: 'BONK-GIGGLE!', isSplash: true });
+          }
+          continue;
+        }
+        continue;
+      }
 
       const dxE = player.x - e.x;
       const dyE = player.y - e.y;
@@ -1288,6 +1747,34 @@
             spawnFloatText(e.x, e.y, 'ACHOO!! 🌸💥', '#4ade80');
             if (dist < 2.9 && hasLineOfSight(e.x, e.y, player.x, player.y, layerIndex)) {
               bonkPlayer();
+            }
+            // Emergent Friendly-Fire Chaos: Creeper sneeze bonks nearby Grumps/Critters & sets off Soda Barrels!
+            let friendlyHits = 0;
+            for (const other of enemies) {
+              if (other === e || other.cheered || other.layer !== layerIndex) continue;
+              const od = Math.hypot(other.x - e.x, other.y - e.y);
+              if (od < 3.4) {
+                friendlyHits++;
+                const ang = Math.atan2(other.y - e.y, other.x - e.x);
+                hitEnemy(other, {
+                  damage: 48,
+                  kind: 'sneeze',
+                  vx: Math.cos(ang) * 7,
+                  vy: Math.sin(ang) * 7,
+                  splash: 0,
+                  knockback: 0.9,
+                  word: 'BLESS YOU! 🤧',
+                  isSplash: true,
+                });
+              }
+            }
+            if (friendlyHits > 0) {
+              pushSkillshot('🤧 FRIENDLY SNEEZE! +150', 150, 'crit');
+            }
+            for (const b of (L.barrels || [])) {
+              if (!b.exploded && b.fuseTimer <= 0 && Math.hypot(b.x - e.x, b.y - e.y) < 3.5) {
+                b.fuseTimer = 0.12;
+              }
             }
             e.sneezeCooldown = 2.6;
           }
@@ -1438,6 +1925,7 @@
 
     const crittersTamed = getCritters().filter((c) => c.cheered).length;
     const crittersTotal = getCritters().length;
+    const sec = getSecretCounts();
 
     if (stageIndex < STAGES.length - 1) {
       mode = 'stageclear';
@@ -1447,6 +1935,7 @@
       document.getElementById('clear-stats').innerHTML = `
         <span>⭐ Score: ${score}</span>
         <span>🐾 Critters: ${crittersTamed}/${crittersTotal}</span>
+        <span>🦆 Secrets: ${sec.found}/${sec.total}</span>
         <span>❤️ Hearts: ${player.hp}/${player.maxHp}</span>
       `;
       stageClearScreen.classList.remove('hidden');
@@ -1455,6 +1944,7 @@
       document.getElementById('victory-stats').innerHTML = `
         <span>⭐ Final Score: ${score}</span>
         <span>🐾 Moon Critters: ${crittersTamed}/${crittersTotal}</span>
+        <span>🦆 Secrets: ${sec.found}/${sec.total}</span>
         <span>🌍 Multi-Layer Worlds: 3/3</span>
       `;
       victoryScreen.classList.remove('hidden');
@@ -1726,15 +2216,15 @@
     const horizonY = getHorizonY();
 
     ctx.save();
-    // Smooth Serious Sam / Quake strafe tilt + bonk shake!
+    // Smooth Serious Sam / Quake strafe tilt + toggleable cartoon screen shake!
     if (Math.abs(player.strafeRoll) > 0.001) {
       ctx.translate(W / 2, H / 2);
       ctx.rotate(player.strafeRoll);
       ctx.translate(-W / 2, -H / 2);
     }
-    if (player.bonkShake > 0) {
-      const sh = player.bonkShake * 9;
-      ctx.translate((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh);
+    const shakeAmt = screenShakeEnabled ? Math.max(player.bonkShake * 9, player.camShake * 11) : 0;
+    if (shakeAmt > 0.1) {
+      ctx.translate((Math.random() - 0.5) * shakeAmt, (Math.random() - 0.5) * shakeAmt);
     }
 
     drawSkyAndPerspectiveFloor(horizonY);
@@ -1841,6 +2331,15 @@
     }
     for (const pw of L.powerups) {
       if (!pw.collected) sprites.push({ type: 'prop', data: pw, x: pw.x, y: pw.y, scale: 0.82 });
+    }
+    for (const b of (L.barrels || [])) {
+      if (!b.exploded) sprites.push({ type: 'prop', data: b, x: b.x, y: b.y, scale: 0.88 });
+    }
+    for (const pn of (L.pinatas || [])) {
+      if (!pn.smashed) sprites.push({ type: 'prop', data: pn, x: pn.x, y: pn.y, scale: 0.95 });
+    }
+    for (const dk of (L.secrets || [])) {
+      if (!dk.collected) sprites.push({ type: 'prop', data: dk, x: dk.x, y: dk.y, scale: 0.78 });
     }
     for (const sc of L.scenicProps) {
       sprites.push({ type: 'prop', data: sc, x: sc.x, y: sc.y, scale: 1.32 });
@@ -1968,10 +2467,13 @@
       }
     }
 
-    // Sleek 35% Smaller Serious Sam-Style Weapon Viewmodel!
+    // Sleek 35% Smaller Serious Sam-Style Weapon Viewmodel + Bulletstorm Spring-Shoe Boing Kick!
     if (mode === 'playing') {
       const wp = WEAPONS[currentWeaponIdx];
       window.CartoonArt.drawWeaponViewmodel(ctx, W, H, wp.id, weaponRecoil, player.walkBob, time, muzzleFlash, player.turboTimer > 0);
+      if (kickAnim > 0) {
+        window.CartoonArt.drawSpringKick(ctx, W, H, kickAnim);
+      }
     }
 
     // Doom-Style Teleport Warp Flash!
@@ -2041,6 +2543,18 @@
       miniCtx.fill();
     }
 
+    // Fizzy Barrels (bright crimson tiny dots) & Piñatas (gold dots) on minimap (Secrets stay hidden!)
+    for (const b of (L.barrels || [])) {
+      if (b.exploded) continue;
+      miniCtx.fillStyle = '#f43f5e';
+      miniCtx.fillRect(b.x * cellW - 1.6, b.y * cellH - 1.6, 3.2, 3.2);
+    }
+    for (const pn of (L.pinatas || [])) {
+      if (pn.smashed) continue;
+      miniCtx.fillStyle = '#fde047';
+      miniCtx.fillRect(pn.x * cellW - 1.6, pn.y * cellH - 1.6, 3.2, 3.2);
+    }
+
     // Enemies & Critters on current layer
     for (const e of enemies) {
       if (e.cheered || e.layer !== layerIndex) continue;
@@ -2093,6 +2607,8 @@
       minimapFrame.classList.toggle('hidden');
     }
     if (e.code === 'KeyF') tryInteract();
+    if (e.code === 'KeyX') doBoingKick();
+    if (e.code === 'KeyC') doCartoonHop();
     if (e.code === 'KeyM') {
       const muted = audio.toggleMute();
       document.getElementById('btn-sound').textContent = muted ? '🔇' : '🔊';
@@ -2101,7 +2617,7 @@
       const hint = !puzzleSolved
         ? stage.mascotIntro
         : !portal.unlocked
-          ? 'Follow your Compass! Walk into cyan 🔼 Staircase Teleporters to explore the upper Sky Deck!'
+          ? 'Follow your Compass! Press X or Right-Click to Boing-Kick Grumps into Fizzy Soda Barrels, or climb cyan 🔼 Stairs!'
           : 'All Grumps giggling! Follow your Compass to the swirling Rainbow Exit Portal!';
       showMascot(hint, 6);
     }
@@ -2114,9 +2630,18 @@
     keys[e.code] = false;
   });
 
+  canvas.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+  });
+
   canvas.addEventListener('mousedown', (e) => {
     if (mode !== 'playing') return;
     audio.ensureContext();
+    if (e.button === 2) {
+      doBoingKick();
+      return;
+    }
+    if (e.button !== 0) return;
     mouseDown = true;
     draggingLook = true;
     lastMouseX = e.clientX;
@@ -2125,6 +2650,12 @@
       canvas.requestPointerLock();
     }
   });
+
+  if (chkShake) {
+    chkShake.addEventListener('change', () => {
+      screenShakeEnabled = chkShake.checked;
+    });
+  }
 
   window.addEventListener('mouseup', () => {
     mouseDown = false;
@@ -2236,7 +2767,7 @@
     const hint = !puzzleSolved
       ? stage.mascotIntro
       : !portal.unlocked
-        ? 'Follow your Compass! Walk into cyan 🔼 Staircase Teleporters to explore the upper Sky Deck!'
+        ? 'Follow your Compass! Press X or Right-Click to Boing-Kick Grumps into Fizzy Soda Barrels, or climb cyan 🔼 Stairs!'
         : 'All Grumps giggling! Follow your Compass to the swirling Rainbow Exit Portal!';
     showMascot(hint, 6);
   });

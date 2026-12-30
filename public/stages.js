@@ -158,6 +158,19 @@ const STAGES = [
         powerups: [
           { kind: 'shield', x: 9.5, y: 11.2 },
         ],
+        barrels: [
+          { x: 11.4, y: 7.4 },
+          { x: 14.0, y: 7.0 },
+          { x: 15.8, y: 11.2 },
+          { x: 17.5, y: 10.0 },
+        ],
+        pinatas: [
+          { x: 13.2, y: 10.8 },
+          { x: 13.0, y: 2.2 },
+        ],
+        secrets: [
+          { x: 2.5, y: 15.2 },
+        ],
         scenicProps: [
           { kind: 'lollipop', x: 8.5, y: 6.2, color: '#f472b6' },
           { kind: 'balloon', x: 11.0, y: 4.8 },
@@ -208,6 +221,16 @@ const STAGES = [
         powerups: [
           { kind: 'turbo', x: 8.0, y: 7.0 },
           { kind: 'shield', x: 8.0, y: 2.8 },
+        ],
+        barrels: [
+          { x: 9.8, y: 6.2 },
+          { x: 9.8, y: 8.6 },
+        ],
+        pinatas: [
+          { x: 8.0, y: 11.2 },
+        ],
+        secrets: [
+          { x: 13.8, y: 2.0 },
         ],
         scenicProps: [
           { kind: 'balloon', x: 6.5, y: 4.5 },
@@ -303,6 +326,19 @@ const STAGES = [
         powerups: [
           { kind: 'shield', x: 10.2, y: 11.2 },
         ],
+        barrels: [
+          { x: 11.3, y: 6.4 },
+          { x: 13.6, y: 6.4 },
+          { x: 14.5, y: 11.2 },
+          { x: 17.5, y: 8.5 },
+        ],
+        pinatas: [
+          { x: 13.0, y: 14.2 },
+          { x: 13.2, y: 4.5 },
+        ],
+        secrets: [
+          { x: 2.6, y: 2.5 },
+        ],
         scenicProps: [
           { kind: 'toytree', x: 9.0, y: 6.2 },
           { kind: 'windmill', x: 11.5, y: 5.5 },
@@ -353,6 +389,16 @@ const STAGES = [
         powerups: [
           { kind: 'turbo', x: 8.0, y: 7.0 },
           { kind: 'shield', x: 8.0, y: 11.0 },
+        ],
+        barrels: [
+          { x: 10.5, y: 5.8 },
+          { x: 8.2, y: 8.6 },
+        ],
+        pinatas: [
+          { x: 4.8, y: 11.0 },
+        ],
+        secrets: [
+          { x: 2.0, y: 11.8 },
         ],
         scenicProps: [
           { kind: 'windmill', x: 13.0, y: 2.8 },
@@ -451,6 +497,19 @@ const STAGES = [
         powerups: [
           { kind: 'shield', x: 9.5, y: 8.5 },
         ],
+        barrels: [
+          { x: 13.2, y: 6.8 },
+          { x: 15.2, y: 6.8 },
+          { x: 15.2, y: 10.4 },
+          { x: 13.2, y: 10.4 },
+        ],
+        pinatas: [
+          { x: 11.0, y: 4.5 },
+          { x: 11.0, y: 12.5 },
+        ],
+        secrets: [
+          { x: 19.8, y: 15.6 },
+        ],
         scenicProps: [
           { kind: 'moonshroom', x: 8.2, y: 5.5, color: '#c084fc' },
           { kind: 'moonshroom', x: 8.2, y: 11.5, color: '#f472b6' },
@@ -497,6 +556,16 @@ const STAGES = [
         powerups: [
           { kind: 'turbo', x: 8.0, y: 7.0 },
           { kind: 'shield', x: 8.0, y: 2.8 },
+        ],
+        barrels: [
+          { x: 10.5, y: 6.2 },
+          { x: 8.6, y: 8.2 },
+        ],
+        pinatas: [
+          { x: 8.0, y: 11.2 },
+        ],
+        secrets: [
+          { x: 14.0, y: 1.8 },
         ],
         scenicProps: [
           { kind: 'moonshroom', x: 12.8, y: 3.0, color: '#38bdf8' },

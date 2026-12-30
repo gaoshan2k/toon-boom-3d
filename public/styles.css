@@ -170,14 +170,56 @@ html, body {
   transition: width 0.2s ease;
 }
 
-/* Compact Top-Right: Inline Mini Buttons beside Small Translucent Radar */
+/* Compact Top-Right: Inline Mini Buttons beside Small Translucent Radar + Skillshot Feed below */
 .hud-top-right {
   position: absolute;
   top: 8px;
   right: 10px;
   display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.top-right-row {
+  display: flex;
   align-items: flex-start;
   gap: 6px;
+}
+
+.skillshot-feed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.skill-chip {
+  background: linear-gradient(90deg, #fef08a 0%, #fb923c 100%);
+  border: 2.5px solid #1e1b4b;
+  border-radius: 999px;
+  box-shadow: 0 2px 0 #1e1b4b;
+  padding: 2px 10px;
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #1e1b4b;
+  animation: skillSlide 0.2s ease-out;
+  white-space: nowrap;
+}
+
+.skill-chip.secret {
+  background: linear-gradient(90deg, #fde047 0%, #f472b6 100%);
+  color: #1e1b4b;
+}
+
+.skill-chip.crit {
+  background: linear-gradient(90deg, #86efac 0%, #38bdf8 100%);
+}
+
+@keyframes skillSlide {
+  from { transform: translateX(26px) scale(0.85); opacity: 0; }
+  to { transform: translateX(0) scale(1); opacity: 1; }
 }
 
 .hud-mini-btns {
@@ -229,7 +271,7 @@ html, body {
   margin-top: 2px;
 }
 
-/* Crisp Minimal Crosshair */
+/* Crisp Minimal Crosshair + Dopamine Hit-Marker X */
 .crosshair {
   position: absolute;
   top: 50%;
@@ -261,6 +303,40 @@ html, body {
   border: 1.5px solid #1e1b4b;
 }
 
+.ch-hit-x {
+  position: absolute;
+  inset: -6px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.08s ease, transform 0.08s ease;
+}
+
+.ch-hit-x::before,
+.ch-hit-x::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 34px;
+  height: 3.5px;
+  background: #fde047;
+  border: 1px solid #1e1b4b;
+  border-radius: 4px;
+}
+
+.ch-hit-x::before { transform: translate(-50%, -50%) rotate(45deg); }
+.ch-hit-x::after { transform: translate(-50%, -50%) rotate(-45deg); }
+
+.crosshair.hit-pop .ch-hit-x {
+  opacity: 1;
+  transform: scale(1.12);
+}
+
+.crosshair.crit-pop .ch-hit-x::before,
+.crosshair.crit-pop .ch-hit-x::after {
+  background: #f472b6;
+}
+
 .crosshair.on-target .ch-ring {
   border-color: #4ade80;
   transform: scale(1.18);
@@ -273,6 +349,10 @@ html, body {
 .crosshair.hit-pop .ch-ring {
   transform: scale(1.42);
   border-color: #f472b6;
+}
+
+.pause-toggles {
+  margin-bottom: 14px;
 }
 
 .interact-prompt {
