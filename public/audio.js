@@ -231,6 +231,27 @@ class CartoonAudio {
     });
   }
 
+  playTeleport(goingUp = true) {
+    // Classic Doom/Cartoon staircase warp whoosh + sparkly rising/falling chime!
+    const notes = goingUp ? [392, 523.25, 659.25, 987.77, 1318.5] : [987.77, 783.99, 587.33, 440, 392];
+    notes.forEach((f, i) => {
+      this.playTone(f, f * (goingUp ? 1.15 : 0.88), 0.14, 'sine', 0.13, i * 0.04);
+    });
+    this.playNoise(0.22, 0.09, 1400);
+  }
+
+  playJumpPad() {
+    // Springy Serious Sam / cartoon trampoline "BOIOIOING!"
+    this.playTone(180, 740, 0.24, 'sine', 0.16);
+    this.playTone(260, 920, 0.18, 'triangle', 0.11, 0.06);
+  }
+
+  playPowerup() {
+    [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => {
+      this.playTone(f, f * 1.05, 0.14, 'triangle', 0.14, i * 0.045);
+    });
+  }
+
   playVictory() {
     const melody = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5, 1318.5, 1567.98];
     melody.forEach((f, i) => {

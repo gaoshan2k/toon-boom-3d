@@ -383,6 +383,63 @@ function buildWallTextures() {
     textures[11] = c;
   }
 
+  // 13: Layer-2 Cloud Candy Sky-Deck Railing (Transparent Upper Half = Open Sky Lookout!)
+  {
+    const c = makeCanvas();
+    const ctx = c.getContext('2d');
+    // Lower half: puffy cloud rail + pastel candy balusters!
+    ctx.fillStyle = '#fffbeb';
+    ctx.strokeStyle = '#1e1b4b'; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.roundRect(0, 148, 256, 26, 12); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#f9a8d4';
+    for (let x = 22; x < 256; x += 64) {
+      ctx.beginPath(); ctx.roundRect(x, 174, 24, 62, 8); ctx.fill(); ctx.stroke();
+    }
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 224, 256, 32);
+    ctx.strokeRect(-4, 224, 264, 34);
+    textures[13] = c;
+  }
+
+  // 14: Layer-2 Toybox Castle Sky Battlement Railing (Transparent Upper Half!)
+  {
+    const c = makeCanvas();
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#fbbf24';
+    ctx.strokeStyle = '#1e1b4b'; ctx.lineWidth = 6;
+    // Castle crenellations!
+    for (let x = 8; x < 256; x += 84) {
+      ctx.beginPath(); ctx.roundRect(x, 124, 52, 40, 10); ctx.fill(); ctx.stroke();
+    }
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(0, 160, 256, 96);
+    ctx.beginPath(); ctx.moveTo(0, 160); ctx.lineTo(256, 160); ctx.stroke();
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath(); ctx.arc(128, 208, 22, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    textures[14] = c;
+  }
+
+  // 15: Layer-2 Cheese Moon Star-Ring Space Railing (Transparent Upper Half!)
+  {
+    const c = makeCanvas();
+    const ctx = c.getContext('2d');
+    ctx.strokeStyle = '#1e1b4b'; ctx.lineWidth = 6;
+    // Neon glowing rail bar
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath(); ctx.roundRect(0, 142, 256, 22, 10); ctx.fill(); ctx.stroke();
+    // Translucent cyan star-glass panes!
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
+    ctx.fillRect(0, 164, 256, 62);
+    ctx.fillStyle = '#a855f7';
+    for (let x = 18; x < 256; x += 80) {
+      ctx.fillRect(x, 164, 22, 62); ctx.strokeRect(x, 164, 22, 62);
+    }
+    ctx.fillStyle = '#fde047';
+    ctx.fillRect(0, 224, 256, 32);
+    ctx.beginPath(); ctx.moveTo(0, 224); ctx.lineTo(256, 224); ctx.stroke();
+    textures[15] = c;
+  }
+
   return textures;
 }
 
@@ -1042,6 +1099,123 @@ function drawCartoonProp(ctx, x, y, size, prop, time) {
     ctx.font = `900 ${Math.max(11, Math.floor(size * 0.17))}px "Trebuchet MS", sans-serif`;
     ctx.textAlign = 'center';
     ctx.fillText(prop.unlocked ? 'EXIT! 🌈' : 'CHEER GRUMPS!', 0, 5);
+  } else if (prop.kind === 'stairs_up' || prop.kind === 'stairs_down') {
+    // 3D Doom-Style Cartoon Staircase Teleporter!
+    const goingUp = prop.kind === 'stairs_up';
+    ctx.strokeStyle = '#1e1b4b';
+    ctx.lineWidth = Math.max(2.5, size * 0.038);
+
+    // Swirling Doom Warp Arch behind/atop the staircase!
+    const spin = time * 4;
+    const archY = goingUp ? -r * 0.62 : r * 0.1;
+    const glowCol = goingUp ? '#38bdf8' : '#a855f7';
+    ctx.fillStyle = goingUp ? 'rgba(56, 189, 248, 0.35)' : 'rgba(168, 85, 247, 0.35)';
+    ctx.beginPath(); ctx.ellipse(0, archY, r * 1.15, r * 0.95, 0, 0, Math.PI * 2); ctx.fill();
+
+    // Glowing concentric Doom warp rings
+    for (let k = 0; k < 3; k++) {
+      const rr = r * (0.9 - k * 0.24) + Math.sin(spin + k) * r * 0.06;
+      ctx.fillStyle = k === 0 ? glowCol : k === 1 ? '#fde047' : '#ffffff';
+      ctx.beginPath(); ctx.ellipse(0, archY, rr * 0.85, rr * 0.72, 0, 0, Math.PI * 2); ctx.fill();
+      if (k === 0) ctx.stroke();
+    }
+
+    // 4 Perspective Cartoon Stair Steps leading right into the teleporter!
+    const stepCols = goingUp ? ['#f472b6', '#fb923c', '#facc15', '#4ade80'] : ['#4ade80', '#38bdf8', '#818cf8', '#c084fc'];
+    for (let st = 0; st < 4; st++) {
+      const sw = r * (1.75 - st * 0.24);
+      const sh = r * 0.24;
+      const sy = goingUp ? r * (0.82 - st * 0.27) : r * (0.04 + st * 0.27);
+      ctx.fillStyle = stepCols[st];
+      ctx.beginPath(); ctx.roundRect(-sw / 2, sy, sw, sh, r * 0.08); ctx.fill(); ctx.stroke();
+    }
+
+    // Bouncing floating label badge above the staircase!
+    if (size > 34) {
+      const floatY = -r * 1.55 + Math.sin(time * 6) * r * 0.1;
+      const label = prop.label || (goingUp ? '🔼 STAIRS UP!' : '🔽 STAIRS DOWN!');
+      const fs = Math.max(10, Math.min(18, Math.floor(size * 0.155)));
+      ctx.font = `900 ${fs}px "Trebuchet MS", sans-serif`;
+      const tw = ctx.measureText(label).width + 16;
+      const bh = fs + 10;
+      ctx.fillStyle = goingUp ? '#38bdf8' : '#c084fc';
+      ctx.beginPath(); ctx.roundRect(-tw / 2, floatY - bh / 2, tw, bh, 10); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, 0, floatY + 1);
+    }
+  } else if (prop.kind === 'warp_pad') {
+    // Classic Doom Express Arena Floor Teleporter Vortex!
+    ctx.strokeStyle = '#1e1b4b'; ctx.lineWidth = Math.max(2.5, size * 0.036);
+    ctx.translate(0, r * 0.55);
+    const pulse = 1 + Math.sin(time * 8) * 0.08;
+    ctx.fillStyle = '#22c55e';
+    ctx.beginPath(); ctx.ellipse(0, 0, r * 1.2 * pulse, r * 0.45 * pulse, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fde047';
+    ctx.beginPath(); ctx.ellipse(0, 0, r * 0.72, r * 0.26, 0, 0, Math.PI * 2); ctx.fill();
+    // Rising Doom green/gold teleport sparkles!
+    for (let s = 0; s < 5; s++) {
+      const sy = -((time * 1.6 + s * 0.35) % 1.4) * r * 1.2;
+      const sx = Math.sin(time * 5 + s * 2) * r * 0.65;
+      ctx.fillStyle = s % 2 === 0 ? '#4ade80' : '#fde047';
+      ctx.beginPath(); ctx.arc(sx, sy, r * 0.12, 0, Math.PI * 2); ctx.fill();
+    }
+    if (size > 38) {
+      const fs = Math.max(10, Math.min(16, Math.floor(size * 0.145)));
+      ctx.font = `900 ${fs}px "Trebuchet MS", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#1e1b4b';
+      ctx.fillText('🌀 WARP!', 0, -r * 1.35);
+    }
+  } else if (prop.kind === 'jumppad') {
+    // Serious Sam Boing Trampoline Pad!
+    ctx.translate(0, r * 0.55);
+    ctx.strokeStyle = '#1e1b4b'; ctx.lineWidth = Math.max(2.5, size * 0.04);
+    const bounce = Math.abs(Math.sin(time * 7)) * r * 0.18;
+    // Coiled spring base
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath(); ctx.ellipse(0, r * 0.18, r * 0.9, r * 0.3, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // Top trampoline cushion
+    ctx.fillStyle = '#f43f5e';
+    ctx.beginPath(); ctx.ellipse(0, -r * 0.12 - bounce, r * 1.05, r * 0.35, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `900 ${Math.max(10, Math.floor(size * 0.16))}px "Trebuchet MS", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText('⏫ BOING!', 0, -r * 0.72 - bounce);
+  } else if (prop.kind === 'turbo') {
+    // Serious Sam-Style ⚡ GIGGLE TURBO STAR Power-Up!
+    const bob = Math.sin(time * 6 + prop.x) * r * 0.18;
+    ctx.translate(0, bob);
+    ctx.rotate(Math.sin(time * 4) * 0.25);
+    ctx.fillStyle = 'rgba(253, 224, 71, 0.45)';
+    ctx.beginPath(); ctx.arc(0, 0, r * 1.15, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#facc15';
+    ctx.strokeStyle = '#1e1b4b'; ctx.lineWidth = Math.max(2.5, size * 0.045);
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const rr = i % 2 === 0 ? r * 0.9 : r * 0.42;
+      const a = -Math.PI / 2 + (i * Math.PI) / 5;
+      if (i === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    }
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#1e1b4b';
+    ctx.font = `900 ${Math.max(11, Math.floor(size * 0.24))}px sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('⚡', 0, 2);
+  } else if (prop.kind === 'shield') {
+    // Serious Sam-Style 🛡️ BUBBLE SHIELD Power-Up!
+    const bob = Math.sin(time * 5 + prop.y) * r * 0.16;
+    ctx.translate(0, bob);
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.42)';
+    ctx.strokeStyle = '#1e1b4b'; ctx.lineWidth = Math.max(2.5, size * 0.042);
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.92, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(2, size * 0.028);
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2); ctx.stroke();
+    ctx.font = `${Math.max(14, Math.floor(size * 0.34))}px sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('🛡️', 0, 2);
   }
 
   ctx.restore();
@@ -1130,18 +1304,23 @@ function drawProjectile(ctx, x, y, size, proj, time) {
   ctx.restore();
 }
 
-// Sleeker, Right-Sized First-Person Cartoon Weapon Viewmodels (0.64x scale — leaves the wide world open!)
-function drawWeaponViewmodel(ctx, w, h, weaponId, recoil, walkBob, time, muzzleFlash) {
+// Ultra-Sleek Serious Sam-Style First-Person Weapon Viewmodel (35% smaller: 0.42x scale tucked lower-right!)
+function drawWeaponViewmodel(ctx, w, h, weaponId, recoil, walkBob, time, muzzleFlash, turboActive = false) {
   ctx.save();
-  const bobX = Math.cos(walkBob) * 10;
-  const bobY = Math.abs(Math.sin(walkBob)) * 8;
-  const kickY = recoil * 34;
-  const baseScale = 0.64;
-  const kickScale = baseScale * (1 + recoil * 0.14);
+  const bobX = Math.cos(walkBob) * 7;
+  const bobY = Math.abs(Math.sin(walkBob)) * 6;
+  const kickY = recoil * 24;
+  const baseScale = 0.42;
+  const kickScale = baseScale * (1 + recoil * 0.15);
 
-  // Tucked slightly lower-right-of-center so center vision stays wide open!
-  ctx.translate(w * 0.56 + bobX, h - 18 + bobY + kickY);
+  ctx.translate(w * 0.76 + bobX, h - 18 + bobY + kickY);
   ctx.scale(kickScale, kickScale);
+
+  // Golden Turbo Star halo behind weapon when ⚡ Giggle Turbo is active!
+  if (turboActive) {
+    ctx.fillStyle = `rgba(253, 224, 71, ${0.32 + Math.sin(time * 18) * 0.14})`;
+    ctx.beginPath(); ctx.arc(0, -135, 130, 0, Math.PI * 2); ctx.fill();
+  }
 
   if (muzzleFlash > 0) {
     ctx.save();

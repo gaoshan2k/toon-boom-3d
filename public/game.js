@@ -1,16 +1,16 @@
-// TOON BOOM! 3D v3 — Open-World Cartoon 3D Raycasting Engine + Minecraft-Style Blocky Critters!
+// TOON BOOM! 3D v5 — Multi-Layer Open-World Cartoon FPS (100° Serious Sam FOV, 35% Smaller Scale, Doom Staircase Teleports!)
 (() => {
   const canvas = document.getElementById('game-canvas');
   const ctx = canvas.getContext('2d');
   const miniCanvas = document.getElementById('minimap-canvas');
   const miniCtx = miniCanvas.getContext('2d');
 
-  // Dynamic full-bleed viewport matching window aspect ratio + wide airy 86-deg FOV!
+  // Dynamic full-bleed viewport + Ultra-Wide 100° Serious Sam FOV + 35% Smaller Panoramic Scale!
   let W = 1066;
   const H = 600;
-  const FOV = (86 * Math.PI) / 180;
-  const WALL_SCALE = H * 0.72;
-  const NUM_RAYS = 360;
+  const FOV = (100 * Math.PI) / 180;
+  const WALL_SCALE = H * 0.47; // 35% smaller than v4 (0.72 * 0.65 = 0.468) -> huge sweeping vision!
+  const NUM_RAYS = 380;
   let STRIP_W = W / NUM_RAYS;
 
   function resizeViewport() {
@@ -36,7 +36,7 @@
   const napScreen = document.getElementById('nap-screen');
 
   const stageBadge = document.getElementById('stage-badge');
-  const objectiveTitle = document.getElementById('objective-title');
+  const layerBadge = document.getElementById('layer-badge');
   const objectiveText = document.getElementById('objective-text');
   const puzzleDots = document.getElementById('puzzle-dots');
   const compassRow = document.getElementById('compass-row');
@@ -46,10 +46,17 @@
   const bossNameEl = document.getElementById('boss-name');
   const bossBarFill = document.getElementById('boss-bar-fill');
   const heartsRow = document.getElementById('hearts-row');
+  const shieldBadge = document.getElementById('shield-badge');
+  const shieldVal = document.getElementById('shield-val');
+  const turboBadge = document.getElementById('turbo-badge');
+  const turboVal = document.getElementById('turbo-val');
   const scoreVal = document.getElementById('score-val');
   const cheeredVal = document.getElementById('cheered-val');
   const crittersVal = document.getElementById('critters-val');
+  const activeWeaponPill = document.getElementById('active-weapon-pill');
   const weaponsBar = document.getElementById('weapons-bar');
+  const minimapFrame = document.getElementById('minimap-frame');
+  const minimapLabel = document.getElementById('minimap-label');
   const crosshair = document.getElementById('crosshair');
   const interactPrompt = document.getElementById('interact-prompt');
   const comboBanner = document.getElementById('combo-banner');
@@ -60,7 +67,8 @@
   let selectedStartStage = 0;
   let stageIndex = 0;
   let stage = null;
-  let map = [];
+  let layerIndex = 0;
+  let layersState = []; // Per-layer runtime maps, props, pickups, teleporters, jumpPads
 
   let player = {
     x: 2.2,
@@ -68,9 +76,19 @@
     angle: 0,
     hp: 5,
     maxHp: 5,
+    shield: 0,
+    turboTimer: 0,
     walkBob: 0,
     invuln: 0,
     bonkShake: 0,
+    warpFlash: 0,
+    warpColor: '#38bdf8',
+    teleportCooldown: 0,
+    jumpZ: 0,
+    jumpVz: 0,
+    launchVx: 0,
+    launchVy: 0,
+    strafeRoll: 0,
   };
 
   let unlockedWeapons = new Set(['pie', 'chicken', 'bubble']);
@@ -91,11 +109,8 @@
   let puzzleNextOrder = 0;
   let toyFaceParts = { eyes: false, nose: false, smile: false };
   let switches = [];
-  let scenicProps = [];
   let giftBox = null;
   let portal = null;
-  let cupcakes = [];
-  let bananaPeels = [];
   let enemies = [];
   let projectiles = [];
   let particles = [];
@@ -108,6 +123,10 @@
   let time = 0;
   let lastTs = 0;
 
+  function curLayer() {
+    return layersState[layerIndex];
+  }
+
   function clearInputs() {
     Object.keys(keys).forEach((k) => { keys[k] = false; });
     mouseDown = false;
@@ -119,31 +138,32 @@
     if (document.hidden) clearInputs();
   });
 
-  function showMascot(msg, duration = 6.5) {
+  function showMascot(msg, duration = 5.5) {
     mascotText.textContent = msg;
     mascotBubble.classList.remove('hidden');
     mascotTimer = duration;
   }
 
-  function showToast(msg, duration = 3.2) {
+  function showToast(msg, duration = 2.8) {
     unlockToast.textContent = msg;
     unlockToast.classList.remove('hidden');
     toastTimer = duration;
   }
 
-  function isWall(mx, my) {
+  function isWall(mx, my, lIdx = layerIndex) {
+    const m = layersState[lIdx].map;
     const gx = Math.floor(mx);
     const gy = Math.floor(my);
-    if (gy < 0 || gy >= map.length || gx < 0 || gx >= map[0].length) return 1;
-    return map[gy][gx];
+    if (gy < 0 || gy >= m.length || gx < 0 || gx >= m[0].length) return 1;
+    return m[gy][gx];
   }
 
-  function hasLineOfSight(x1, y1, x2, y2) {
+  function hasLineOfSight(x1, y1, x2, y2, lIdx = layerIndex) {
     const dist = Math.hypot(x2 - x1, y2 - y1);
     const steps = Math.max(2, Math.ceil(dist * 5));
     for (let i = 1; i < steps; i++) {
       const t = i / steps;
-      if (isWall(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t)) return false;
+      if (isWall(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, lIdx)) return false;
     }
     return true;
   }
@@ -154,6 +174,9 @@
 
   function buildWeaponsBar() {
     weaponsBar.innerHTML = '';
+    const activeWp = WEAPONS[currentWeaponIdx];
+    activeWeaponPill.textContent = `${activeWp.emoji} ${activeWp.name}${player.turboTimer > 0 ? ' ⚡ TURBO!' : ''}`;
+
     WEAPONS.forEach((wp, idx) => {
       const unlocked = unlockedWeapons.has(wp.id);
       const btn = document.createElement('button');
@@ -161,13 +184,10 @@
       btn.title = unlocked ? `${wp.name}: ${wp.tip}` : 'Solve a stage puzzle to unlock!';
       btn.innerHTML = `
         <span class="ws-key">${wp.key}</span>
-        <div class="ws-emoji">${unlocked ? wp.emoji : '🔒'}</div>
-        <div class="ws-name">${unlocked ? wp.name : 'Locked'}</div>
+        <span class="ws-emoji">${unlocked ? wp.emoji : '🔒'}</span>
       `;
       btn.addEventListener('click', () => {
-        if (unlocked && mode === 'playing') {
-          selectWeapon(idx);
-        }
+        if (unlocked && mode === 'playing') selectWeapon(idx);
       });
       weaponsBar.appendChild(btn);
     });
@@ -190,15 +210,14 @@
   }
 
   function checkPortalUnlock(triggerEnemy) {
-    // Unlock portal once all non-critter Grumps (and any active boss/summons) are cheered!
     const remainingRequired = enemies.filter((e) => !e.isCritter && !e.cheered);
     if (remainingRequired.length === 0 && !portal.unlocked) {
       portal.unlocked = true;
       audio.playGateOpen();
       if (triggerEnemy && triggerEnemy.isBoss) {
-        showMascot('WOOHOO! King Grump-a-Lot is dancing in shades! Follow the Compass to the Rainbow Portal!', 9);
+        showMascot('WOOHOO! King Grump-a-Lot is dancing! Follow the Compass to the Rainbow Portal!', 7);
       } else {
-        showMascot('YAY! All Grumps are giggling! Tame more blocky critters or follow the Compass to the Rainbow Portal!', 8);
+        showMascot('All Grumps cheered across both layers! Follow the Compass to the Rainbow Exit Portal!', 7);
       }
       showToast('🌈 RAINBOW EXIT PORTAL OPEN!', 3.2);
     }
@@ -208,33 +227,47 @@
     if (!stage || !compassRow) return;
     let target = null;
     let label = '';
+    const L = curLayer();
 
     if (!puzzleSolved) {
-      if (stage.puzzleType === 'sequence') {
-        target = switches.find((s) => !s.activated && s.order === puzzleNextOrder);
-      } else {
-        target = switches.find((s) => !s.activated);
-      }
-      label = target ? `Switch ${target.displayIcon}` : 'Puzzle';
+      target = stage.puzzleType === 'sequence'
+        ? switches.find((s) => !s.activated && s.order === puzzleNextOrder)
+        : switches.find((s) => !s.activated);
+      label = target ? `${target.displayIcon}` : 'Puzzle';
     } else if (portal && portal.unlocked) {
-      target = portal;
-      label = '🌈 Exit Portal';
+      if (layerIndex === portal.layer) {
+        target = portal;
+        label = '🌈 Exit';
+      } else {
+        // Guide player to nearest staircase down!
+        target = nearestTeleporterTo(portal.layer);
+        label = '🔽 Stairs Down';
+      }
     } else {
-      // Nearest uncheered Grump!
-      const grumps = enemies.filter((e) => !e.isCritter && !e.cheered);
-      let bestDist = Infinity;
-      for (const g of grumps) {
-        const d = Math.hypot(g.x - player.x, g.y - player.y);
-        if (d < bestDist) {
-          bestDist = d;
-          target = g;
+      // Check uncheered Grumps on CURRENT layer first, else guide to Staircase Teleporter to the other layer!
+      const grumpsHere = enemies.filter((e) => !e.isCritter && !e.cheered && e.layer === layerIndex);
+      if (grumpsHere.length > 0) {
+        let bestDist = Infinity;
+        for (const g of grumpsHere) {
+          const d = Math.hypot(g.x - player.x, g.y - player.y);
+          if (d < bestDist) {
+            bestDist = d;
+            target = g;
+          }
+        }
+        label = target.isBoss ? '👑 Boss' : '😄 Grump';
+      } else {
+        const otherLayer = layerIndex === 0 ? 1 : 0;
+        const grumpsOther = enemies.filter((e) => !e.isCritter && !e.cheered && e.layer === otherLayer);
+        if (grumpsOther.length > 0) {
+          target = nearestTeleporterTo(otherLayer);
+          label = otherLayer === 1 ? `🔼 Sky Deck (${grumpsOther.length})` : `🔽 Ground (${grumpsOther.length})`;
         }
       }
-      label = target ? (target.isBoss ? '👑 King Grump' : '😄 Grump') : '🌈 Portal';
     }
 
     if (!target) {
-      compassRow.textContent = '🧭 Explore the Open World!';
+      compassRow.textContent = '🧭 Explore!';
       return;
     }
 
@@ -245,19 +278,39 @@
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
 
-    let arrow = '⬆️ Ahead';
-    if (diff > 2.2 || diff < -2.2) arrow = '⬇️ Behind';
-    else if (diff < -0.75) arrow = '⬅️ Left';
-    else if (diff < -0.26) arrow = '↖️ Left-Ahead';
-    else if (diff > 0.75) arrow = '➡️ Right';
-    else if (diff > 0.26) arrow = '↗️ Right-Ahead';
+    let arrow = '⬆️';
+    if (diff > 2.2 || diff < -2.2) arrow = '⬇️';
+    else if (diff < -0.75) arrow = '⬅️';
+    else if (diff < -0.26) arrow = '↖️';
+    else if (diff > 0.75) arrow = '➡️';
+    else if (diff > 0.26) arrow = '↗️';
 
-    compassRow.textContent = `🧭 ${label}: ${arrow} (${dist}m)`;
+    compassRow.textContent = `🧭 ${label} ${arrow} ${dist}m`;
+  }
+
+  function nearestTeleporterTo(targetLayer) {
+    const tps = curLayer().teleporters.filter((t) => t.targetLayer === targetLayer);
+    let best = null;
+    let bestD = Infinity;
+    for (const t of tps) {
+      const d = Math.hypot(t.x - player.x, t.y - player.y);
+      if (d < bestD) { bestD = d; best = t; }
+    }
+    return best;
   }
 
   function updateHud() {
+    const L = curLayer();
     stageBadge.textContent = stage.name;
+    layerBadge.textContent = L.name;
+    layerBadge.classList.toggle('sky-layer', layerIndex === 1);
+    minimapLabel.textContent = `${L.name} MAP`;
+
     heartsRow.textContent = '❤️'.repeat(Math.max(0, player.hp)) + '🤍'.repeat(Math.max(0, player.maxHp - player.hp));
+    shieldBadge.classList.toggle('hidden', player.shield <= 0);
+    shieldVal.textContent = String(player.shield);
+    turboBadge.classList.toggle('hidden', player.turboTimer <= 0);
+    turboVal.textContent = `${Math.ceil(player.turboTimer)}s`;
     scoreVal.textContent = String(score);
 
     const primaryGrumps = getMainGrumps();
@@ -269,7 +322,6 @@
     crittersVal.textContent = `${tamedCritters}/${allCritters.length}`;
 
     if (!puzzleSolved) {
-      objectiveTitle.textContent = '🧩 EASY PUZZLE FIRST!';
       objectiveText.textContent = stage.puzzlePrompt;
       puzzleDots.innerHTML = switches.map((sw) => {
         let cls = 'p-dot';
@@ -277,37 +329,32 @@
         if (stage.puzzleType === 'sequence') {
           if (sw.activated) cls += ' done';
           else if (sw.order === puzzleNextOrder) cls += ' next';
-          label = `${sw.displayIcon} ${sw.activated ? '✅' : ''}`;
+          label = `${sw.displayIcon}${sw.activated ? '✅' : ''}`;
         } else if (stage.puzzleType === 'any') {
-          if (sw.activated) cls += ' done';
-          else cls += ' next';
-          label = `${sw.displayIcon} ${sw.activated ? '✅' : ''}`;
+          cls += sw.activated ? ' done' : ' next';
+          label = `${sw.displayIcon}${sw.activated ? '✅' : ''}`;
         } else {
-          if (sw.activated) cls += ' done';
-          else cls += ' next';
-          label = `${sw.displayIcon}→${sw.targetIcon} ${sw.activated ? '✅' : ''}`;
+          cls += sw.activated ? ' done' : ' next';
+          label = `${sw.displayIcon}→${sw.targetIcon}${sw.activated ? '✅' : ''}`;
         }
         return `<span class="${cls}">${label}</span>`;
       }).join('');
     } else if (!portal.unlocked) {
       const rem = enemies.filter((e) => !e.isCritter && !e.cheered).length;
-      objectiveTitle.textContent = '🌍 EXPLORE & CHEER THE GRUMPS!';
-      objectiveText.textContent = `Cheer ${rem} more ${rem === 1 ? 'Grump' : 'Grumps'} • Watch for wild blocky critters!`;
+      const remUp = enemies.filter((e) => !e.isCritter && !e.cheered && e.layer === 1).length;
+      objectiveText.textContent = remUp > 0 && layerIndex === 0
+        ? `😄 ${rem} left (${remUp} on Sky Deck 🔼)`
+        : `😄 Cheer ${rem} more ${rem === 1 ? 'Grump' : 'Grumps'}`;
       puzzleDots.innerHTML = '';
     } else {
-      objectiveTitle.textContent = '🌈 RAINBOW PORTAL UNLOCKED!';
-      objectiveText.textContent = 'Follow your Compass to the swirling Exit Portal!';
+      objectiveText.textContent = '🌈 Portal Open!';
       puzzleDots.innerHTML = '';
     }
 
     const boss = enemies.find((e) => e.isBoss && !e.cheered);
-    if (boss && puzzleSolved) {
+    if (boss && puzzleSolved && layerIndex === boss.layer) {
       bossBarWrap.classList.remove('hidden');
-      const phaseTag = boss.bossPhase === 3
-        ? 'PHASE 3: TICKLE OVERLOAD!'
-        : boss.bossPhase === 2
-          ? 'PHASE 2: BROCCOLI TANTRUM!'
-          : 'PHASE 1: GRUMPY KING';
+      const phaseTag = boss.bossPhase === 3 ? 'PHASE 3: TICKLE OVERLOAD!' : boss.bossPhase === 2 ? 'PHASE 2: BROCCOLI TANTRUM!' : 'PHASE 1';
       bossNameEl.textContent = `🥦 KING GRUMP-A-LOT (${phaseTag}) 👑`;
       bossBarFill.style.width = `${Math.max(0, (boss.hp / boss.maxHp) * 100)}%`;
     } else {
@@ -316,10 +363,10 @@
   }
 
   function critterQuips(kind) {
-    if (kind === 'pig') return ['OINK!', 'SNOORT!', 'TICKLES!'];
+    if (kind === 'pig') return ['OINK-AAAAH!', 'SNOORT!', 'TICKLES!'];
     if (kind === 'bee') return ['BZZZT!', 'MY HONEY!', 'BUZZ-HEHE!'];
     if (kind === 'wolf') return ['WOOF!', 'ARF-HEHE!', 'GOOD BOY!'];
-    if (kind === 'spider') return ['BOING!', 'SKITTER!', 'SO SILLY!'];
+    if (kind === 'spider') return ['BOING-AAAAH!', 'SKITTER!', 'SO SILLY!'];
     if (kind === 'llama') return ['PTOOEY!', 'LLAMA DRAMA!', 'HEHE!'];
     if (kind === 'creeper') return ['AH-CHOO!', 'BLESS ME!', 'SNIFFLE!'];
     return ['HEHE!', 'YAY!'];
@@ -328,7 +375,21 @@
   function loadStage(idx, resetWeapons = false, isRetry = false) {
     stageIndex = idx;
     stage = STAGES[stageIndex];
-    map = cloneMap(stage.map);
+    layerIndex = 0;
+
+    layersState = stage.layers.map((l) => ({
+      name: l.name,
+      horizonRatio: l.horizonRatio,
+      floorA: l.floorA,
+      floorB: l.floorB,
+      map: cloneMap(l.map),
+      teleporters: (l.teleporters || []).map((t) => ({ ...t })),
+      jumpPads: (l.jumpPads || []).map((j) => ({ ...j, kind: 'jumppad' })),
+      powerups: (l.powerups || []).map((p) => ({ ...p, collected: false })),
+      scenicProps: (l.scenicProps || []).map((p) => ({ ...p })),
+      cupcakes: (l.cupcakes || []).map((c) => ({ ...c, kind: 'cupcake', collected: false })),
+      bananaPeels: [],
+    }));
 
     if (isRetry) {
       score = stageStartScore;
@@ -350,8 +411,17 @@
     player.y = stage.startPos.y;
     player.angle = stage.startPos.angle;
     player.hp = player.maxHp;
+    player.shield = 0;
+    player.turboTimer = 0;
     player.invuln = 0;
     player.bonkShake = 0;
+    player.warpFlash = 0;
+    player.teleportCooldown = 0;
+    player.jumpZ = 0;
+    player.jumpVz = 0;
+    player.launchVx = 0;
+    player.launchVy = 0;
+    player.strafeRoll = 0;
 
     puzzleSolved = false;
     gateGraceTimer = 0;
@@ -361,20 +431,19 @@
 
     switches = stage.puzzleSwitches.map((s) => ({
       ...s,
+      layer: 0,
       kind: 'switch',
       activated: false,
       highlight: stage.puzzleType === 'sequence' ? s.order === 0 : true,
       isNext: stage.puzzleType === 'sequence' ? s.order === 0 : false,
     }));
 
-    scenicProps = (stage.scenicProps || []).map((p) => ({ ...p }));
     giftBox = stage.giftBox ? { ...stage.giftBox, kind: 'gift', collected: false } : null;
     portal = { ...stage.portal, kind: 'portal', unlocked: false };
-    cupcakes = stage.cupcakes.map((c) => ({ ...c, kind: 'cupcake', collected: false }));
-    bananaPeels = [];
 
     enemies = stage.enemies.map((e, i) => ({
       ...e,
+      layer: e.layer || 0,
       maxHp: e.hp,
       cheered: false,
       cheerFloat: 0,
@@ -416,8 +485,38 @@
     buildWeaponsBar();
     updateHud();
     updateCompass();
-    showMascot(stage.mascotIntro, 8);
+    showMascot(stage.mascotIntro, 6.5);
     audio.startMusic(stageIndex, false);
+  }
+
+  function teleportPlayer(tp) {
+    const goingUp = tp.targetLayer > layerIndex || tp.kind === 'warp_pad';
+    layerIndex = tp.targetLayer;
+    player.x = tp.targetX;
+    player.y = tp.targetY;
+    player.angle = tp.targetAngle;
+    player.teleportCooldown = 1.45;
+    player.warpFlash = 1.0;
+    player.warpColor = tp.kind === 'warp_pad' ? '#4ade80' : (layerIndex === 1 ? '#38bdf8' : '#c084fc');
+    player.launchVx = 0;
+    player.launchVy = 0;
+    projectiles = [];
+    particles = [];
+    floatTexts = [];
+
+    audio.playTeleport(goingUp);
+    spawnParticles(player.x + Math.cos(player.angle) * 1.5, player.y + Math.sin(player.angle) * 1.5, ['#38bdf8', '#fde047', '#f472b6', '#4ade80'], 24);
+
+    if (tp.kind === 'warp_pad') {
+      showToast('🌀 DOOM ARENA WARP!', 2.0);
+    } else if (layerIndex === 1) {
+      showToast(`🔼 WARPED UP TO ${curLayer().name}!`, 2.4);
+    } else {
+      showToast(`🔽 WARPED DOWN TO ${curLayer().name}!`, 2.4);
+    }
+
+    updateHud();
+    updateCompass();
   }
 
   function spawnParticles(x, y, colors, count = 14) {
@@ -432,7 +531,7 @@
         vy: Math.sin(ang) * spd,
         vz: 1.2 + Math.random() * 2.1,
         color: colors[i % colors.length],
-        size: 7 + Math.random() * 10,
+        size: 6 + Math.random() * 9,
         life: 0.45 + Math.random() * 0.4,
         maxLife: 0.85,
       });
@@ -469,7 +568,7 @@
         if (nextSw) {
           nextSw.highlight = true;
           nextSw.isNext = true;
-          showMascot(`Nice! Now hit ${nextSw.displayIcon}!`, 4.5);
+          showMascot(`Nice! Now hit ${nextSw.displayIcon}!`, 4);
         } else {
           solveStagePuzzle();
         }
@@ -477,7 +576,7 @@
         audio.playPuzzleOops();
         const needed = switches.find((s) => s.order === puzzleNextOrder);
         spawnFloatText(sw.x, sw.y, 'BOING! TRY ' + (needed ? needed.displayIcon : ''), '#fb923c');
-        showMascot(`Oopsie! Follow the green "HIT NEXT!" arrow to ${needed ? needed.displayIcon : ''}!`, 4.5);
+        showMascot(`Oopsie! Hit ${needed ? needed.displayIcon : 'the glowing button'} next!`, 4);
       }
     } else if (stage.puzzleType === 'any') {
       sw.activated = true;
@@ -495,7 +594,7 @@
       if (switches.every((s) => s.activated)) {
         solveStagePuzzle();
       } else {
-        showMascot(`Hehe! Look at the Toy Gate! Add ${switches.length - doneCount} more face ${switches.length - doneCount === 1 ? 'part' : 'parts'}!`, 4.5);
+        showMascot(`Hehe! Add ${switches.length - doneCount} more face ${switches.length - doneCount === 1 ? 'part' : 'parts'}!`, 4);
       }
     } else if (stage.puzzleType === 'match') {
       sw.cycleIdx = (sw.cycleIdx + 1) % sw.cycle.length;
@@ -511,7 +610,7 @@
         if (switches.every((s) => s.activated)) {
           solveStagePuzzle();
         } else {
-          showMascot(`Yay! ${sw.targetIcon} locked in! Flip the other switches to match their yellow badges!`, 4.5);
+          showMascot(`Yay! ${sw.targetIcon} locked in! Flip the others to match!`, 4);
         }
       } else {
         audio.playPuzzleStep(0);
@@ -527,17 +626,18 @@
     audio.playGateOpen();
 
     const gTile = stage.gateTile || 7;
-    for (let gy = 0; gy < map.length; gy++) {
-      for (let gx = 0; gx < map[gy].length; gx++) {
-        if (map[gy][gx] === gTile) {
-          map[gy][gx] = 0;
+    const m = layersState[0].map;
+    for (let gy = 0; gy < m.length; gy++) {
+      for (let gx = 0; gx < m[gy].length; gx++) {
+        if (m[gy][gx] === gTile) {
+          m[gy][gx] = 0;
           spawnParticles(gx + 0.5, gy + 0.5, ['#f43f5e', '#facc15', '#4ade80', '#38bdf8', '#c084fc'], 30);
         }
       }
     }
     score += 200;
-    showToast(stage.id === 1 ? '😂 HAHAHA! GIGGLE GATE OPENED!' : '🎉 PUZZLE SOLVED! OPEN WORLD UNLOCKED!', 3.2);
-    showMascot(stage.mascotAfterPuzzle, 7.5);
+    showToast(stage.id === 1 ? '😂 HAHAHA! GIGGLE GATE OPENED!' : '🎉 PUZZLE SOLVED! OPEN WORLD UNLOCKED!', 3.0);
+    showMascot(stage.mascotAfterPuzzle, 6.5);
 
     if (stage.id === 2) {
       audio.startMusic(stageIndex, true);
@@ -551,20 +651,19 @@
     c.awake = true;
     audio.playCritterAggro(c.kind);
     const shouts = {
-      pig: 'SNOOOORT! 🐷',
+      pig: 'OINK-AAAAAH! 🐷',
       bee: 'BZZZT! MY HONEY! 🐝',
       wolf: 'WOOF! GRRR! 🐺',
-      spider: 'BOING-SKITTER! 🕷️',
+      spider: 'BOING-AAAAAH! 🕷️',
       llama: 'PTOOEY! 🦙',
       creeper: 'SNIFFLE... 🤧',
     };
     spawnFloatText(c.x, c.y, shouts[c.kind] || 'HEY!', '#fb923c');
 
-    // Minecraft-style Wolf Pack aggro! Alert nearby Cube-Wolves!
     if (alertPack && c.kind === 'wolf') {
       for (const mate of enemies) {
-        if (mate !== c && mate.kind === 'wolf' && !mate.cheered && !mate.critterAggro) {
-          if (Math.hypot(mate.x - c.x, mate.y - c.y) < 7.0) {
+        if (mate !== c && mate.layer === c.layer && mate.kind === 'wolf' && !mate.cheered && !mate.critterAggro) {
+          if (Math.hypot(mate.x - c.x, mate.y - c.y) < 7.5) {
             alertCritter(mate, false);
           }
         }
@@ -576,14 +675,14 @@
     let bestTarget = null;
     let bestDelta = 0.14;
     const targets = [
-      ...enemies.filter((e) => !e.cheered),
-      ...(!puzzleSolved ? switches.filter((s) => !s.activated) : []),
+      ...enemies.filter((e) => !e.cheered && e.layer === layerIndex),
+      ...(!puzzleSolved && layerIndex === 0 ? switches.filter((s) => !s.activated) : []),
     ];
     for (const t of targets) {
       const dx = t.x - player.x;
       const dy = t.y - player.y;
       const dist = Math.hypot(dx, dy);
-      if (dist < 14.0 && hasLineOfSight(player.x, player.y, t.x, t.y)) {
+      if (dist < 15.0 && hasLineOfSight(player.x, player.y, t.x, t.y, layerIndex)) {
         let diff = Math.atan2(dy, dx) - player.angle;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
@@ -599,7 +698,8 @@
   function fireWeapon() {
     if (weaponCooldown > 0 || mode !== 'playing') return;
     const wp = WEAPONS[currentWeaponIdx];
-    weaponCooldown = wp.cooldown;
+    const turboMult = player.turboTimer > 0 ? 0.5 : 1.0; // ⚡ 2x Rapid Fire during Serious Sam Turbo!
+    weaponCooldown = wp.cooldown * turboMult;
     weaponRecoil = 1.0;
     muzzleFlash = 1.0;
     audio.playWeapon(wp.id);
@@ -622,7 +722,7 @@
         y: player.y + Math.sin(ang) * 0.36,
         vx: Math.cos(ang) * wp.speed,
         vy: Math.sin(ang) * wp.speed,
-        damage: wp.damage,
+        damage: player.turboTimer > 0 ? Math.round(wp.damage * 1.25) : wp.damage,
         splash: wp.splash || 0,
         knockback: wp.knockback || 0.28,
         word: wp.word,
@@ -634,7 +734,7 @@
   }
 
   function tryInteract() {
-    if (mode !== 'playing' || puzzleSolved) return;
+    if (mode !== 'playing' || puzzleSolved || layerIndex !== 0) return;
     let best = null;
     let bestScore = Infinity;
     for (const sw of switches) {
@@ -658,11 +758,7 @@
 
   function hitEnemy(enemy, proj) {
     if (enemy.cheered) return;
-
-    // Aggro blocky critters if splashed/hit!
-    if (enemy.isCritter && !enemy.critterAggro) {
-      alertCritter(enemy, true);
-    }
+    if (enemy.isCritter && !enemy.critterAggro) alertCritter(enemy, true);
 
     let bonusDmg = 0;
     let triggeredMegaPop = false;
@@ -682,8 +778,7 @@
     enemy.hp -= Math.round((proj.damage + bonusDmg) * shrinkBonus);
     enemy.hitFlash = 0.2;
     enemy.awake = true;
-    // Interrupt creeper sneeze windup when blasted!
-    if (enemy.sneezeWindup > 0) enemy.sneezeWindup = Math.min(1.2, enemy.sneezeWindup + 0.35);
+    if (enemy.sneezeWindup > 0) enemy.sneezeWindup = Math.min(1.25, enemy.sneezeWindup + 0.35);
 
     const effectScale = enemy.isBoss ? (enemy.stunResist > 0 ? 0.0 : 0.35) : 1.0;
 
@@ -694,7 +789,7 @@
       }
       if (proj.splash > 0) {
         for (const other of enemies) {
-          if (other !== enemy && !other.cheered && Math.hypot(other.x - enemy.x, other.y - enemy.y) < proj.splash) {
+          if (other !== enemy && other.layer === enemy.layer && !other.cheered && Math.hypot(other.x - enemy.x, other.y - enemy.y) < proj.splash) {
             if (other.isCritter && !other.critterAggro) alertCritter(other, true);
             other.hp -= 14;
             other.frostedTimer = Math.max(other.frostedTimer, other.isBoss ? 0 : 1.8);
@@ -716,11 +811,12 @@
         enemy.discoTimer = 2.8 * effectScale;
         if (enemy.isBoss) enemy.stunResist = 3.5;
       }
-      if (bananaPeels.length < 12 && Math.random() < 0.65) {
+      const peels = curLayer().bananaPeels;
+      if (peels.length < 12 && Math.random() < 0.65) {
         const px = enemy.x + (Math.random() - 0.5) * 0.7;
         const py = enemy.y + (Math.random() - 0.5) * 0.7;
-        if (!isWall(px, py)) {
-          bananaPeels.push({ kind: 'peel', x: px, y: py, life: 14 });
+        if (!isWall(px, py, enemy.layer)) {
+          peels.push({ kind: 'peel', x: px, y: py, life: 14 });
         }
       }
     } else if (proj.kind === 'squeak') {
@@ -731,8 +827,8 @@
     const kbAmt = (proj.knockback || 0.28) * (enemy.isBoss ? 0.35 : 1.0);
     const kbX = enemy.x + (proj.vx / spd) * kbAmt;
     const kbY = enemy.y + (proj.vy / spd) * kbAmt;
-    if (!isWall(kbX + Math.sign(proj.vx) * 0.35, enemy.y)) enemy.x = kbX;
-    if (!isWall(enemy.x, kbY + Math.sign(proj.vy) * 0.35)) enemy.y = kbY;
+    if (!isWall(kbX + Math.sign(proj.vx) * 0.35, enemy.y, enemy.layer)) enemy.x = kbX;
+    if (!isWall(enemy.x, kbY + Math.sign(proj.vy) * 0.35, enemy.layer)) enemy.y = kbY;
 
     // Boss 3-Phase Transitions!
     if (enemy.isBoss && enemy.hp > 0) {
@@ -742,11 +838,11 @@
         enemy.stunResist = 2.5;
         audio.playBossPhase();
         showToast('🥦 PHASE 2: BROCCOLI TANTRUM! 👑', 3.0);
-        showMascot('Whoa! King Grump-a-Lot summoned 2 little Grumpy Sprouts & fresh Cupcakes!', 6);
+        showMascot('King Grump-a-Lot summoned 2 Sprouts & refreshed Cupcakes! Warp up Stairs for Turbo!', 6);
         const spawns = stage.bossSproutSpawns || [{ x: 13.5, y: 5.5 }, { x: 13.5, y: 11.5 }];
         spawns.forEach((sp, si) => {
           enemies.push({
-            kind: 'sprout', name: si === 0 ? 'Grumpy Sprout' : 'Mini Sprout',
+            layer: 0, kind: 'sprout', name: si === 0 ? 'Grumpy Sprout' : 'Mini Sprout',
             x: sp.x, y: sp.y, hp: 50, maxHp: 50, color: '#86efac', speed: 1.35, shoots: false,
             cheered: false, cheerFloat: 0, awake: true, isSummon: true, bobOffset: si * 2 + 1,
             hitFlash: 0, frostedTimer: 0, bubbleTimer: 0, dizzyTimer: 0, discoTimer: 0, shrinkTimer: 0,
@@ -754,7 +850,7 @@
             quips: ['SQUEAK!', 'HEHE!', 'TICKLES!'],
           });
         });
-        cupcakes.forEach((c) => { c.collected = false; });
+        layersState[0].cupcakes.forEach((c) => { c.collected = false; });
       } else if (enemy.bossPhase === 2 && ratio <= 0.33) {
         enemy.bossPhase = 3;
         enemy.speed = 1.45;
@@ -785,9 +881,8 @@
 
       if (enemy.isCritter) {
         audio.playCritterTamed();
-        // Drop a bonus healing cupcake when you tame a blocky critter!
-        if (!isWall(enemy.x, enemy.y)) {
-          cupcakes.push({ kind: 'cupcake', x: enemy.x, y: enemy.y, collected: false });
+        if (!isWall(enemy.x, enemy.y, enemy.layer)) {
+          layersState[enemy.layer].cupcakes.push({ kind: 'cupcake', x: enemy.x, y: enemy.y, collected: false });
         }
         spawnParticles(enemy.x, enemy.y, ['#f43f5e', '#f472b6', '#fde047', '#ffffff'], 24);
         spawnFloatText(enemy.x, enemy.y, 'TAMED! ❤️ +100', '#f472b6');
@@ -828,12 +923,25 @@
     time += dt;
     if (mode !== 'playing') return;
 
+    const L = curLayer();
+
     if (weaponCooldown > 0) weaponCooldown = Math.max(0, weaponCooldown - dt);
     if (weaponRecoil > 0) weaponRecoil = Math.max(0, weaponRecoil - dt * 4.5);
     if (muzzleFlash > 0) muzzleFlash = Math.max(0, muzzleFlash - dt * 9.0);
     if (player.invuln > 0) player.invuln = Math.max(0, player.invuln - dt);
     if (player.bonkShake > 0) player.bonkShake = Math.max(0, player.bonkShake - dt * 3.5);
+    if (player.warpFlash > 0) player.warpFlash = Math.max(0, player.warpFlash - dt * 2.8);
+    if (player.teleportCooldown > 0) player.teleportCooldown = Math.max(0, player.teleportCooldown - dt);
     if (gateGraceTimer > 0) gateGraceTimer = Math.max(0, gateGraceTimer - dt);
+
+    if (player.turboTimer > 0) {
+      const prevSec = Math.ceil(player.turboTimer);
+      player.turboTimer = Math.max(0, player.turboTimer - dt);
+      if (Math.ceil(player.turboTimer) !== prevSec) {
+        updateHud();
+        if (player.turboTimer <= 0) buildWeaponsBar();
+      }
+    }
 
     if (mascotTimer > 0) {
       mascotTimer -= dt;
@@ -856,11 +964,12 @@
     if (keys['ArrowLeft'] || keys['KeyQ']) player.angle -= turnSpeed * dt;
     if (keys['ArrowRight'] || keys['KeyE']) player.angle += turnSpeed * dt;
 
-    // Open-World Movement + Shift Zoomies Sprint!
+    // Serious Sam Arena Movement + Zoomies Sprint + Turbo Speed + Smooth Strafe Tilt!
     const sprinting = Boolean(keys['ShiftLeft'] || keys['ShiftRight']);
-    const moveSpeed = sprinting ? 6.8 : 4.8;
+    const moveSpeed = (sprinting ? 7.2 : 5.1) * (player.turboTimer > 0 ? 1.3 : 1.0);
     let dx = 0;
     let dy = 0;
+    let strafeInput = 0;
     if (keys['KeyW'] || keys['ArrowUp']) {
       dx += Math.cos(player.angle);
       dy += Math.sin(player.angle);
@@ -872,20 +981,42 @@
     if (keys['KeyA']) {
       dx += Math.cos(player.angle - Math.PI / 2);
       dy += Math.sin(player.angle - Math.PI / 2);
+      strafeInput -= 1;
     }
     if (keys['KeyD']) {
       dx += Math.cos(player.angle + Math.PI / 2);
       dy += Math.sin(player.angle + Math.PI / 2);
+      strafeInput += 1;
     }
 
+    // Smooth Quake/Serious Sam subtle banking tilt when strafing!
+    const targetRoll = -strafeInput * 0.022;
+    player.strafeRoll += (targetRoll - player.strafeRoll) * Math.min(1, dt * 10);
+
+    // Apply Boing Jump-Pad launch arc!
+    if (player.jumpZ > 0 || player.jumpVz !== 0) {
+      player.jumpZ += player.jumpVz * dt;
+      player.jumpVz -= 16.5 * dt;
+      if (player.jumpZ <= 0) {
+        player.jumpZ = 0;
+        player.jumpVz = 0;
+      }
+    }
+    player.launchVx *= Math.max(0, 1 - dt * 3.2);
+    player.launchVy *= Math.max(0, 1 - dt * 3.2);
+
     const len = Math.hypot(dx, dy);
+    let stepX = player.launchVx * dt;
+    let stepY = player.launchVy * dt;
     if (len > 0) {
-      dx = (dx / len) * moveSpeed * dt;
-      dy = (dy / len) * moveSpeed * dt;
-      const pad = 0.28;
-      if (!isWall(player.x + dx + Math.sign(dx) * pad, player.y)) player.x += dx;
-      if (!isWall(player.x, player.y + dy + Math.sign(dy) * pad)) player.y += dy;
+      stepX += (dx / len) * moveSpeed * dt;
+      stepY += (dy / len) * moveSpeed * dt;
       player.walkBob += dt * (sprinting ? 15 : 11);
+    }
+    if (stepX !== 0 || stepY !== 0) {
+      const pad = 0.28;
+      if (!isWall(player.x + stepX + Math.sign(stepX) * pad, player.y)) player.x += stepX;
+      if (!isWall(player.x, player.y + stepY + Math.sign(stepY) * pad)) player.y += stepY;
     }
 
     if (mouseDown || keys['Space']) {
@@ -895,11 +1026,57 @@
     const aimed = findAimTarget();
     crosshair.classList.toggle('on-target', Boolean(aimed));
 
-    const nearSwitch = switches.find((sw) => !sw.activated && Math.hypot(sw.x - player.x, sw.y - player.y) < 2.1);
+    const nearSwitch = layerIndex === 0 && switches.find((sw) => !sw.activated && Math.hypot(sw.x - player.x, sw.y - player.y) < 2.1);
     interactPrompt.classList.toggle('hidden', !(nearSwitch && !puzzleSolved));
 
+    // Check Doom-Style Staircase Teleporters & Arena Warp Pads!
+    if (player.teleportCooldown <= 0) {
+      for (const tp of L.teleporters) {
+        if (Math.hypot(tp.x - player.x, tp.y - player.y) < 0.92) {
+          teleportPlayer(tp);
+          return;
+        }
+      }
+    }
+
+    // Check Serious Sam Boing Jump-Pads!
+    if (player.jumpZ <= 0.05) {
+      for (const jp of L.jumpPads) {
+        if (Math.hypot(jp.x - player.x, jp.y - player.y) < 0.85) {
+          player.jumpVz = 6.2;
+          player.launchVx = jp.vx;
+          player.launchVy = jp.vy;
+          audio.playJumpPad();
+          spawnParticles(jp.x, jp.y, ['#f43f5e', '#fde047', '#ffffff'], 16);
+          spawnFloatText(jp.x, jp.y, 'BOIOIOING! ⏫', '#fde047');
+          break;
+        }
+      }
+    }
+
+    // Collect Turbo Star & Bubble Shield Power-Ups!
+    for (const pw of L.powerups) {
+      if (!pw.collected && Math.hypot(pw.x - player.x, pw.y - player.y) < 0.9) {
+        pw.collected = true;
+        audio.playPowerup();
+        if (pw.kind === 'turbo') {
+          player.turboTimer = 12.0;
+          score += 150;
+          spawnParticles(pw.x, pw.y, ['#fde047', '#fb923c', '#ffffff'], 26);
+          showToast('⚡ GIGGLE TURBO! 2x RAPID FIRE + SUPER SPEED!', 3.0);
+          buildWeaponsBar();
+        } else if (pw.kind === 'shield') {
+          player.shield = Math.min(3, player.shield + 2);
+          score += 100;
+          spawnParticles(pw.x, pw.y, ['#38bdf8', '#bae6fd', '#ffffff'], 24);
+          showToast('🛡️ BUBBLE SHIELD +2!', 2.6);
+        }
+        updateHud();
+      }
+    }
+
     // Collect Weapon Gift Box
-    if (giftBox && !giftBox.collected && Math.hypot(giftBox.x - player.x, giftBox.y - player.y) < 1.05) {
+    if (giftBox && !giftBox.collected && giftBox.layer === layerIndex && Math.hypot(giftBox.x - player.x, giftBox.y - player.y) < 1.05) {
       giftBox.collected = true;
       const alreadyHad = unlockedWeapons.has(giftBox.weaponId);
       unlockedWeapons.add(giftBox.weaponId);
@@ -910,20 +1087,19 @@
       if (alreadyHad) {
         score += 250;
         player.hp = player.maxHp;
-        showToast('🎂 MEGA PARTY BONUS! +250 & FULL HEARTS!', 3.2);
-        showMascot('You already had that silly weapon, so enjoy a Mega Cupcake Bonus!', 5.5);
+        showToast('🎂 MEGA PARTY BONUS! +250 & FULL HEARTS!', 3.0);
         updateHud();
       } else if (idx >= 0) {
         currentWeaponIdx = idx;
         const wp = WEAPONS[idx];
-        showToast(`🎁 UNLOCKED ${wp.emoji} ${wp.name.toUpperCase()}!`, 3.5);
-        showMascot(`WHOA! You got the ${wp.name}! ${wp.tip}`, 6.5);
+        showToast(`🎁 UNLOCKED ${wp.emoji} ${wp.name.toUpperCase()}!`, 3.2);
+        showMascot(`WHOA! You got the ${wp.name}! ${wp.tip}`, 5.5);
         buildWeaponsBar();
       }
     }
 
-    // Collect Cupcakes
-    for (const c of cupcakes) {
+    // Collect Cupcakes on current layer
+    for (const c of L.cupcakes) {
       if (!c.collected && Math.hypot(c.x - player.x, c.y - player.y) < 0.85) {
         c.collected = true;
         player.hp = Math.min(player.maxHp, player.hp + 1);
@@ -935,23 +1111,24 @@
       }
     }
 
-    // Slippery Banana Peels
-    for (let i = bananaPeels.length - 1; i >= 0; i--) {
-      const peel = bananaPeels[i];
+    // Slippery Banana Peels on current layer
+    const peels = L.bananaPeels;
+    for (let i = peels.length - 1; i >= 0; i--) {
+      const peel = peels[i];
       peel.life -= dt;
       if (peel.life <= 0) {
-        bananaPeels.splice(i, 1);
+        peels.splice(i, 1);
         continue;
       }
       for (const e of enemies) {
-        if (!e.cheered && e.slipTimer <= 0 && Math.hypot(e.x - peel.x, e.y - peel.y) < 0.65) {
+        if (e.layer === layerIndex && !e.cheered && e.slipTimer <= 0 && Math.hypot(e.x - peel.x, e.y - peel.y) < 0.65) {
           if (e.isCritter && !e.critterAggro) alertCritter(e, true);
           e.slipTimer = 1.6;
           e.hp -= 18;
           audio.playBananaSlip();
           spawnFloatText(e.x, e.y, 'WHOA-SLIP! 🍌', '#fde047');
           spawnParticles(e.x, e.y, ['#fde047', '#ffffff'], 14);
-          bananaPeels.splice(i, 1);
+          peels.splice(i, 1);
           if (e.hp <= 0) {
             hitEnemy(e, { damage: 0, kind: 'disco', vx: 0, vy: 0, splash: 0, knockback: 0, word: 'SLIP-GIGGLE!' });
           } else if (e.isBoss) {
@@ -963,12 +1140,12 @@
     }
 
     // Enter Unlocked Rainbow Portal!
-    if (portal && portal.unlocked && Math.hypot(portal.x - player.x, portal.y - player.y) < 1.05) {
+    if (portal && portal.unlocked && portal.layer === layerIndex && Math.hypot(portal.x - player.x, portal.y - player.y) < 1.05) {
       completeStage();
       return;
     }
 
-    // Update Projectiles
+    // Update Projectiles on current layer
     for (let i = projectiles.length - 1; i >= 0; i--) {
       const p = projectiles[i];
       p.life -= dt;
@@ -1002,7 +1179,7 @@
 
       if (p.fromPlayer) {
         let consumed = false;
-        if (!puzzleSolved) {
+        if (!puzzleSolved && layerIndex === 0) {
           for (const sw of switches) {
             if (!sw.activated && Math.hypot(sw.x - p.x, sw.y - p.y) < 0.62) {
               triggerSwitch(sw);
@@ -1017,7 +1194,7 @@
         }
 
         for (const e of enemies) {
-          if (e.cheered) continue;
+          if (e.cheered || e.layer !== layerIndex) continue;
           const hitRad = e.isBoss ? 0.95 : 0.64;
           if (Math.hypot(e.x - p.x, e.y - p.y) < hitRad) {
             hitEnemy(e, p);
@@ -1034,8 +1211,10 @@
       }
     }
 
-    // Update Grumps & Minecraft-Style Blocky Animal Critters!
+    // Update Grumps & Critters on CURRENT Layer!
     for (const e of enemies) {
+      if (e.layer !== layerIndex) continue;
+
       if (e.cheered) {
         if (!e.isBoss) {
           e.cheerFloat = Math.min(4.0, e.cheerFloat + dt * 0.72);
@@ -1061,13 +1240,11 @@
       const dxE = player.x - e.x;
       const dyE = player.y - e.y;
       const dist = Math.hypot(dxE, dyE);
-      const sightRange = e.isCritter ? (e.aggroRange || 6.5) : 11.5;
-      const canSee = dist < sightRange && hasLineOfSight(e.x, e.y, player.x, player.y);
+      const sightRange = e.isCritter ? (e.aggroRange || 6.5) : 12.0;
+      const canSee = dist < sightRange && hasLineOfSight(e.x, e.y, player.x, player.y, layerIndex);
 
       if (e.isCritter) {
-        if (canSee && !e.critterAggro) {
-          alertCritter(e, true);
-        }
+        if (canSee && !e.critterAggro) alertCritter(e, true);
       } else {
         if (canSee) e.awake = true;
         if (!e.awake) continue;
@@ -1092,7 +1269,6 @@
         vx = Math.cos(time * 6 + e.bobOffset) * e.speed * 0.35;
         vy = Math.sin(time * 6 + e.bobOffset) * e.speed * 0.35;
       } else if (e.isCritter && !e.critterAggro) {
-        // Peaceful Minecraft-style meadow wandering until player approaches!
         e.wanderTimer -= dt;
         if (e.wanderTimer <= 0) {
           e.wanderAngle += (Math.random() - 0.5) * 2.4;
@@ -1100,18 +1276,17 @@
         }
         vx = Math.cos(e.wanderAngle) * (e.speed * 0.42);
         vy = Math.sin(e.wanderAngle) * (e.speed * 0.42);
-        if (isWall(e.x + vx * 0.5, e.y + vy * 0.5)) {
+        if (isWall(e.x + vx * 0.5, e.y + vy * 0.5, layerIndex)) {
           e.wanderAngle += Math.PI * 0.75;
         }
       } else if (e.kind === 'creeper') {
-        // Sneeze-Creeper AI: gets close, stops & puffs up "AH... AH...", then "ACHOO!" confetti puff!
         if (e.sneezeWindup > 0) {
           e.sneezeWindup -= dt;
           if (e.sneezeWindup <= 0) {
             audio.playCritterSneeze();
             spawnParticles(e.x, e.y, ['#4ade80', '#fde047', '#f472b6', '#ffffff'], 36);
             spawnFloatText(e.x, e.y, 'ACHOO!! 🌸💥', '#4ade80');
-            if (dist < 2.9 && hasLineOfSight(e.x, e.y, player.x, player.y)) {
+            if (dist < 2.9 && hasLineOfSight(e.x, e.y, player.x, player.y, layerIndex)) {
               bonkPlayer();
             }
             e.sneezeCooldown = 2.6;
@@ -1125,7 +1300,6 @@
           vy = (dyE / dist) * e.speed;
         }
       } else if (e.kind === 'llama') {
-        // Spitty Space-Llama keeps playful mid-range & spits cartoon bubbles!
         if (dist > 5.2) {
           vx = (dxE / dist) * e.speed;
           vy = (dyE / dist) * e.speed;
@@ -1138,12 +1312,10 @@
           vy = Math.sin(strafe) * e.speed * 0.6;
         }
       } else if (e.kind === 'bee') {
-        // Buzzy Block-Bee weaves side-to-side while swooping!
         const angToPlayer = Math.atan2(dyE, dxE) + Math.sin(time * 5 + e.bobOffset) * 0.55;
         vx = Math.cos(angToPlayer) * e.speed;
         vy = Math.sin(angToPlayer) * e.speed;
       } else if (e.kind === 'spider' || e.kind === 'wolf') {
-        // Spider & Wolf do periodic springy Minecraft leap-pounces!
         e.leapTimer -= dt;
         if (e.leapTimer <= 0 && dist < 5.5 && dist > 1.4 && canSee) {
           e.leapTimer = 2.4 + Math.random() * 1.2;
@@ -1161,9 +1333,8 @@
         vy = (dyE / dist) * e.speed;
       }
 
-      // Soft separation so packs & grumps never stack!
       for (const other of enemies) {
-        if (other === e || other.cheered) continue;
+        if (other === e || other.cheered || other.layer !== layerIndex) continue;
         const ox = e.x - other.x;
         const oy = e.y - other.y;
         const od = Math.hypot(ox, oy);
@@ -1176,16 +1347,14 @@
       const mx = vx * dt;
       const my = vy * dt;
       const rad = 0.38;
-      if (!isWall(e.x + mx + Math.sign(mx) * rad, e.y)) e.x += mx;
-      if (!isWall(e.x, e.y + my + Math.sign(my) * rad)) e.y += my;
+      if (!isWall(e.x + mx + Math.sign(mx) * rad, e.y, layerIndex)) e.x += mx;
+      if (!isWall(e.x, e.y + my + Math.sign(my) * rad, layerIndex)) e.y += my;
 
-      // Contact bonk (peaceful critters don't bonk until aggroed, creeper uses sneeze blast!)
       const canContactBonk = !disabled && (!e.isCritter || e.critterAggro) && e.kind !== 'creeper';
       if (canContactBonk && dist < (e.isBoss ? 1.05 : 0.74)) {
         bonkPlayer();
       }
 
-      // Ranged shooting (Grump bots, Boss, & Spitty Space-Llamas!)
       if (e.shoots && canSee && !disabled && (!e.isCritter || e.critterAggro)) {
         e.shootTimer -= dt;
         if (e.shootTimer <= 0) {
@@ -1212,7 +1381,6 @@
       }
     }
 
-    // Update particles & floating texts
     for (let i = particles.length - 1; i >= 0; i--) {
       const pt = particles[i];
       pt.life -= dt;
@@ -1235,9 +1403,19 @@
 
   function bonkPlayer() {
     if (player.invuln > 0) return;
-    player.hp--;
     player.invuln = 1.8;
     player.bonkShake = 1.0;
+
+    // Bubble Shield absorbs bonks before hearts!
+    if (player.shield > 0) {
+      player.shield--;
+      audio.playSplat('bubble');
+      showToast('🛡️ BUBBLE SHIELD BLOCKED A BONK!', 1.8);
+      updateHud();
+      return;
+    }
+
+    player.hp--;
     combo = 0;
     comboBanner.classList.add('hidden');
     audio.playBonk();
@@ -1268,7 +1446,7 @@
       document.getElementById('clear-desc').textContent = stage.clearDesc;
       document.getElementById('clear-stats').innerHTML = `
         <span>⭐ Score: ${score}</span>
-        <span>🐾 Critters Tamed: ${crittersTamed}/${crittersTotal}</span>
+        <span>🐾 Critters: ${crittersTamed}/${crittersTotal}</span>
         <span>❤️ Hearts: ${player.hp}/${player.maxHp}</span>
       `;
       stageClearScreen.classList.remove('hidden');
@@ -1276,99 +1454,100 @@
       mode = 'victory';
       document.getElementById('victory-stats').innerHTML = `
         <span>⭐ Final Score: ${score}</span>
-        <span>🐾 Moon Critters Tamed: ${crittersTamed}/${crittersTotal}</span>
-        <span>🌍 Open Worlds Saved: 3/3</span>
+        <span>🐾 Moon Critters: ${crittersTamed}/${crittersTotal}</span>
+        <span>🌍 Multi-Layer Worlds: 3/3</span>
       `;
       victoryScreen.classList.remove('hidden');
     }
   }
 
-  // ===== LIVELY OPEN-WORLD CARTOON 3D RENDERER (Wide 86-deg FOV + Animated Parallax Skies!) =====
-  function drawSkyAndPerspectiveFloor() {
-    const horizonY = H * 0.5;
+  // ===== PANORAMIC 100° SERIOUS SAM-STYLE MULTI-LAYER RENDERER =====
+  function getHorizonY() {
+    const base = H * (curLayer().horizonRatio || 0.48);
+    // Boing Jump-Pad smoothly elevates camera look!
+    return base + player.jumpZ * 42;
+  }
+
+  function drawSkyAndPerspectiveFloor(horizonY) {
+    const L = curLayer();
     const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
     skyGrad.addColorStop(0, stage.skyTop);
     skyGrad.addColorStop(1, stage.skyBottom);
     ctx.fillStyle = skyGrad;
-    ctx.fillRect(0, 0, W, horizonY);
+    ctx.fillRect(0, 0, W, horizonY + 12);
 
-    // Smooth panoramic wrap shift based on look angle
-    const wrapW = W * 1.8;
+    const wrapW = W * 1.9;
     const shift = (((player.angle / (Math.PI * 2)) * wrapW) % wrapW + wrapW) % wrapW;
     const wrapX = (base) => ((base - shift) % wrapW + wrapW) % wrapW - wrapW * 0.15;
 
     if (stageIndex === 0) {
-      // === STAGE 1: CANDY MEADOWS — Rainbow, Rotating Sunbeams, Rolling Pastel Hills, Smiling Clouds & Butterflies! ===
-      // Giant Shimmering Rainbow Arc!
+      // Shimmering Rainbow
       const rbX = wrapX(wrapW * 0.42);
       const rbCols = ['rgba(244,63,94,0.45)', 'rgba(251,146,60,0.45)', 'rgba(250,204,21,0.45)', 'rgba(74,222,128,0.45)', 'rgba(56,189,248,0.45)', 'rgba(192,132,252,0.45)'];
       rbCols.forEach((col, i) => {
         ctx.strokeStyle = col;
         ctx.lineWidth = 10;
-        ctx.beginPath();
-        ctx.arc(rbX, horizonY + 12, 210 - i * 10, Math.PI, 0);
-        ctx.stroke();
+        ctx.beginPath(); ctx.arc(rbX, horizonY + 10, 225 - i * 10, Math.PI, 0); ctx.stroke();
       });
 
-      // Smiling Sun with Rotating Golden Sunbeams!
+      // Smiling Sun with Rotating Sunbeams!
       const sunX = wrapX(wrapW * 0.22);
       const sunY = 74;
       ctx.save();
       ctx.translate(sunX, sunY);
       ctx.rotate(time * 0.45);
-      ctx.fillStyle = 'rgba(253, 224, 71, 0.45)';
+      ctx.fillStyle = 'rgba(253, 224, 71, 0.48)';
       for (let i = 0; i < 12; i++) {
         ctx.rotate(Math.PI / 6);
-        ctx.beginPath(); ctx.moveTo(-6, -34); ctx.lineTo(0, -64); ctx.lineTo(6, -34); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(-6, -32); ctx.lineTo(0, -64); ctx.lineTo(6, -32); ctx.closePath(); ctx.fill();
       }
       ctx.restore();
       ctx.fillStyle = '#fde047';
       ctx.strokeStyle = '#1e1b4b'; ctx.lineWidth = 3.5;
-      ctx.beginPath(); ctx.arc(sunX, sunY, 31, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(sunX, sunY, 30, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#1e1b4b';
-      ctx.beginPath(); ctx.arc(sunX - 9, sunY - 4, 3.2, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(sunX + 9, sunY - 4, 3.2, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(sunX - 9, sunY - 4, 3, 0, Math.PI * 2); ctx.arc(sunX + 9, sunY - 4, 3, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.arc(sunX, sunY + 2, 9, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
 
-      // Distant Rolling Candy Hills & Cupcake Peaks along Horizon!
+      // Rolling Candy Hills (lower when high up on Layer 2 Cloud Deck!)
+      const hillDrop = layerIndex === 1 ? 14 : 0;
       ctx.fillStyle = '#f9a8d4';
       ctx.beginPath(); ctx.moveTo(0, horizonY);
       for (let x = 0; x <= W + 40; x += 28) {
-        const hy = horizonY - 34 - Math.sin((x + shift * 0.6) * 0.008) * 26 - Math.cos((x + shift * 0.6) * 0.017) * 14;
+        const hy = horizonY - (34 - hillDrop) - Math.sin((x + shift * 0.6) * 0.008) * 24 - Math.cos((x + shift * 0.6) * 0.017) * 12;
         ctx.lineTo(x, hy);
       }
       ctx.lineTo(W, horizonY); ctx.closePath(); ctx.fill();
 
-      ctx.fillStyle = '#86efac';
+      ctx.fillStyle = layerIndex === 1 ? 'rgba(255,255,255,0.88)' : '#86efac';
       ctx.beginPath(); ctx.moveTo(0, horizonY);
       for (let x = 0; x <= W + 40; x += 24) {
-        const hy = horizonY - 14 - Math.sin((x + shift * 0.9) * 0.012 + 1.2) * 16;
+        const hy = horizonY - 12 - Math.sin((x + shift * 0.9) * 0.014 + 1.2) * 14;
         ctx.lineTo(x, hy);
       }
       ctx.lineTo(W, horizonY); ctx.closePath(); ctx.fill();
 
-      // Drifting Smiling Fluffy Clouds!
+      // Drifting Smiling Clouds!
       for (let i = 0; i < 8; i++) {
         const cx = wrapX(i * (wrapW / 8) + time * 14);
-        const cy = 54 + (i % 3) * 42 + Math.sin(time * 2 + i) * 4;
+        const cy = 54 + (i % 3) * 44 + Math.sin(time * 2 + i) * 4;
         ctx.fillStyle = 'rgba(255,255,255,0.94)';
         ctx.beginPath();
         ctx.arc(cx, cy, 20, 0, Math.PI * 2);
         ctx.arc(cx + 19, cy - 8, 24, 0, Math.PI * 2);
         ctx.arc(cx + 42, cy, 19, 0, Math.PI * 2);
         ctx.fill();
-        // Tiny cheerful cloud face on every other cloud!
         if (i % 2 === 0) {
           ctx.fillStyle = '#64748b';
           ctx.beginPath(); ctx.arc(cx + 14, cy - 4, 2, 0, Math.PI * 2); ctx.arc(cx + 26, cy - 4, 2, 0, Math.PI * 2); ctx.fill();
         }
       }
 
-      // Animated Flapping Pastel Butterflies zipping through the sky!
+      // Flapping Butterflies!
       const bCols = ['#f472b6', '#facc15', '#38bdf8', '#c084fc'];
-      for (let i = 0; i < 6; i++) {
-        const bx = wrapX(i * 310 + time * (42 + i * 7));
-        const by = 110 + (i % 3) * 45 + Math.sin(time * 4.5 + i * 2) * 18;
+      for (let i = 0; i < 7; i++) {
+        const bx = wrapX(i * 290 + time * (42 + i * 7));
+        const by = 105 + (i % 3) * 46 + Math.sin(time * 4.5 + i * 2) * 18;
         const wing = 4 + Math.abs(Math.sin(time * 16 + i)) * 9;
         ctx.fillStyle = bCols[i % bCols.length];
         ctx.strokeStyle = '#1e1b4b'; ctx.lineWidth = 2;
@@ -1376,19 +1555,17 @@
         ctx.beginPath(); ctx.ellipse(bx + 6, by, 7, wing, 0.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       }
     } else if (stageIndex === 1) {
-      // === STAGE 2: TOYBOX VALLEY — Live Spinning Ferris Wheel, Hot-Air Balloons, Paper Airplanes & Toy Castle Hills! ===
-      // Distant Toy Hills
       ctx.fillStyle = '#93c5fd';
       ctx.beginPath(); ctx.moveTo(0, horizonY);
       for (let x = 0; x <= W + 40; x += 28) {
-        const hy = horizonY - 30 - Math.sin((x + shift * 0.55) * 0.009) * 24;
+        const hy = horizonY - 28 - Math.sin((x + shift * 0.55) * 0.009) * 24;
         ctx.lineTo(x, hy);
       }
       ctx.lineTo(W, horizonY); ctx.closePath(); ctx.fill();
 
-      // LIVE SPINNING CARTOON FERRIS WHEEL on the horizon!
+      // Live Spinning Ferris Wheel!
       const fwX = wrapX(wrapW * 0.38);
-      const fwY = horizonY - 82;
+      const fwY = horizonY - 80;
       const fwR = 64;
       ctx.strokeStyle = '#1e1b4b'; ctx.lineWidth = 4;
       ctx.beginPath(); ctx.moveTo(fwX - 28, horizonY); ctx.lineTo(fwX, fwY); ctx.lineTo(fwX + 28, horizonY); ctx.stroke();
@@ -1405,7 +1582,7 @@
         ctx.beginPath(); ctx.roundRect(px - 8, py - 5, 16, 12, 4); ctx.fill(); ctx.stroke();
       }
 
-      // Distant Pastel Toy Castle Turrets!
+      // Distant Pastel Toy Castle!
       const casX = wrapX(wrapW * 0.72);
       ctx.fillStyle = '#fde68a'; ctx.strokeStyle = '#1e1b4b'; ctx.lineWidth = 3;
       ctx.fillRect(casX - 45, horizonY - 58, 90, 58); ctx.strokeRect(casX - 45, horizonY - 58, 90, 58);
@@ -1418,7 +1595,7 @@
         ctx.closePath(); ctx.fill(); ctx.stroke();
       });
 
-      // Rising & Drifting Colorful Hot-Air Balloons!
+      // Hot-Air Balloons & Paper Airplanes!
       const habCols = ['#fb7185', '#38bdf8', '#facc15', '#a855f7'];
       for (let i = 0; i < 4; i++) {
         const hx = wrapX(i * (wrapW / 4) + 120 + time * (10 + i * 3));
@@ -1431,8 +1608,6 @@
         ctx.fillStyle = '#b45309';
         ctx.fillRect(hx - 6, hy + 26, 12, 9); ctx.strokeRect(hx - 6, hy + 26, 12, 9);
       }
-
-      // Swooping White Paper Airplanes!
       for (let i = 0; i < 3; i++) {
         const ax = wrapX(i * 560 + time * 85);
         const ay = 90 + i * 38 + Math.sin(time * 3 + i) * 16;
@@ -1441,17 +1616,13 @@
         ctx.fill(); ctx.stroke();
       }
     } else {
-      // === STAGE 3: CHEESE MOON CRATERS — Shooting Stars, Zipping Cartoon UFO, Ringed Planets & Distant Circus Tents! ===
-      // Twinkling Cosmic Stars
-      for (let i = 0; i < 42; i++) {
+      for (let i = 0; i < 46; i++) {
         const sx = wrapX(i * 87);
-        const sy = 16 + ((i * 47) % (horizonY - 40));
+        const sy = 16 + ((i * 47) % Math.max(40, horizonY - 36));
         const tw = 1.5 + Math.abs(Math.sin(time * 3 + i)) * 2.5;
         ctx.fillStyle = i % 3 === 0 ? '#fde047' : i % 3 === 1 ? '#bae6fd' : '#f9a8d4';
         ctx.beginPath(); ctx.arc(sx, sy, tw, 0, Math.PI * 2); ctx.fill();
       }
-
-      // Streaking Golden Shooting Star / Comet!
       const cometCycle = (time * 0.45) % 1;
       if (cometCycle < 0.45) {
         const t = cometCycle / 0.45;
@@ -1459,11 +1630,8 @@
         const cy = 28 + t * 95;
         ctx.strokeStyle = 'rgba(253, 224, 71, 0.85)'; ctx.lineWidth = 4;
         ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx - 55, cy - 12); ctx.stroke();
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath(); ctx.arc(cx, cy, 5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(cx, cy, 5, 0, Math.PI * 2); ctx.fill();
       }
-
-      // 2 Smiling Pastel Ringed Planets!
       const p1x = wrapX(wrapW * 0.28);
       ctx.fillStyle = '#f472b6'; ctx.strokeStyle = '#1e1b4b'; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.arc(p1x, 86, 34, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -1474,7 +1642,7 @@
       ctx.fillStyle = '#38bdf8'; ctx.strokeStyle = '#1e1b4b'; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.arc(p2x, 68, 22, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 
-      // Zipping Cartoon UFO Saucer with Twinkling Tractor Beam!
+      // Zipping Cartoon UFO Saucer!
       const ufoX = wrapX(time * 95 + 220);
       const ufoY = 128 + Math.sin(time * 4) * 14;
       ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
@@ -1488,17 +1656,16 @@
         ctx.beginPath(); ctx.arc(ufoX + lx, ufoY + 2, 3.2, 0, Math.PI * 2); ctx.fill();
       });
 
-      // Distant Cheese-Moon Crater Ridge & Glowing Circus Big-Tops!
       ctx.fillStyle = '#6d28d9';
       ctx.beginPath(); ctx.moveTo(0, horizonY);
       for (let x = 0; x <= W + 40; x += 28) {
-        const hy = horizonY - 22 - Math.sin((x + shift * 0.6) * 0.011) * 18;
+        const hy = horizonY - 20 - Math.sin((x + shift * 0.6) * 0.011) * 16;
         ctx.lineTo(x, hy);
       }
       ctx.lineTo(W, horizonY); ctx.closePath(); ctx.fill();
     }
 
-    // Exact Camera-Plane Perspective Floor locked 100% to WALL_SCALE & wide 86-deg FOV!
+    // Exact Camera-Plane Perspective Floor locked 100% to WALL_SCALE (0.47*H) & 100° FOV!
     const bandH = 5;
     const dirX = Math.cos(player.angle);
     const dirY = Math.sin(player.angle);
@@ -1510,10 +1677,10 @@
     const rightDirX = dirX + planeX;
     const rightDirY = dirY + planeY;
 
-    ctx.fillStyle = stage.floorA;
+    ctx.fillStyle = L.floorA;
     ctx.fillRect(0, horizonY, W, H - horizonY);
 
-    const cols = 44;
+    const cols = 48;
     const cellW = W / cols;
     for (let sy = horizonY + 3; sy < H; sy += bandH) {
       const rowDist = (WALL_SCALE * 0.5) / (sy - horizonY);
@@ -1529,10 +1696,9 @@
         const gx = Math.floor(fx);
         const gy = Math.floor(fy);
         if ((gx + gy) & 1) {
-          ctx.fillStyle = stage.floorB;
+          ctx.fillStyle = L.floorB;
           ctx.fillRect(c * cellW, sy, cellW + 1, bandH + 1);
         }
-        // Cute blooming daisies / playmat stars / cheese sparkles sprinkled across meadow tiles!
         if (rowDist < 12 && ((gx * 7 + gy * 13) & 7) === 0) {
           const fracX = fx - gx;
           const fracY = fy - gy;
@@ -1546,20 +1712,32 @@
       }
     }
 
-    ctx.fillStyle = '#1e1b4b';
-    ctx.fillRect(0, horizonY - 1.5, W, 3);
+    // Subtle crisp horizon line (skipped on Layer 2 open-air sky deck for airy cloud feel!)
+    if (layerIndex === 0) {
+      ctx.fillStyle = 'rgba(30, 27, 75, 0.45)';
+      ctx.fillRect(0, horizonY - 1, W, 2);
+    }
   }
 
   function render() {
     if (!stage) return;
+    const L = curLayer();
+    const m = L.map;
+    const horizonY = getHorizonY();
 
     ctx.save();
+    // Smooth Serious Sam / Quake strafe tilt + bonk shake!
+    if (Math.abs(player.strafeRoll) > 0.001) {
+      ctx.translate(W / 2, H / 2);
+      ctx.rotate(player.strafeRoll);
+      ctx.translate(-W / 2, -H / 2);
+    }
     if (player.bonkShake > 0) {
-      const sh = player.bonkShake * 10;
+      const sh = player.bonkShake * 9;
       ctx.translate((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh);
     }
 
-    drawSkyAndPerspectiveFloor();
+    drawSkyAndPerspectiveFloor(horizonY);
 
     const zBuffer = new Float32Array(NUM_RAYS);
     const dirX = Math.cos(player.angle);
@@ -1568,7 +1746,6 @@
     const planeX = -dirY * tanHalf;
     const planeY = dirX * tanHalf;
 
-    // Distortion-free Camera-Plane DDA Raycasting (razor-straight walls even at wide 86-deg FOV!)
     for (let i = 0; i < NUM_RAYS; i++) {
       const cameraX = (2 * (i + 0.5)) / NUM_RAYS - 1;
       const rayDirX = dirX + planeX * cameraX;
@@ -1610,19 +1787,18 @@
           mapY += stepY;
           side = 1;
         }
-        if (mapY >= 0 && mapY < map.length && mapX >= 0 && mapX < map[0].length) {
-          hit = map[mapY][mapX];
+        if (mapY >= 0 && mapY < m.length && mapX >= 0 && mapX < m[0].length) {
+          hit = m[mapY][mapX];
         } else {
           hit = 1;
         }
       }
 
-      // Exact perpendicular distance from camera plane (zero fisheye!)
       const perpDist = Math.max(0.15, side === 0 ? sideDistX - deltaDistX : sideDistY - deltaDistY);
       zBuffer[i] = perpDist;
 
-      const wallH = Math.min(H * 2.2, WALL_SCALE / perpDist);
-      const drawStart = (H - wallH) / 2;
+      const wallH = Math.min(H * 2.0, WALL_SCALE / perpDist);
+      const drawStart = horizonY - wallH / 2;
 
       let wallX = side === 0 ? player.y + perpDist * rayDirY : player.x + perpDist * rayDirX;
       wallX -= Math.floor(wallX);
@@ -1631,50 +1807,68 @@
         texX = window.CartoonArt.TEX_SIZE - 1 - texX;
       }
 
+      const isOpenRailing = hit >= 13 && hit <= 15;
       const tex = textures[hit] || textures[1];
       ctx.drawImage(tex, texX, 0, 1, window.CartoonArt.TEX_SIZE, i * STRIP_W, drawStart, STRIP_W + 0.6, wallH);
 
-      if (side === 1) {
-        ctx.fillStyle = 'rgba(30, 27, 75, 0.11)';
-        ctx.fillRect(i * STRIP_W, drawStart, STRIP_W + 0.6, wallH);
+      if (!isOpenRailing) {
+        if (side === 1) {
+          ctx.fillStyle = 'rgba(30, 27, 75, 0.1)';
+          ctx.fillRect(i * STRIP_W, drawStart, STRIP_W + 0.6, wallH);
+        }
+        ctx.fillStyle = '#1e1b4b';
+        ctx.fillRect(i * STRIP_W, drawStart, STRIP_W + 0.6, 2);
+        ctx.fillRect(i * STRIP_W, drawStart + wallH - 2, STRIP_W + 0.6, 2);
+      } else {
+        ctx.fillStyle = '#1e1b4b';
+        ctx.fillRect(i * STRIP_W, drawStart + wallH - 2, STRIP_W + 0.6, 2);
       }
-      ctx.fillStyle = '#1e1b4b';
-      ctx.fillRect(i * STRIP_W, drawStart, STRIP_W + 0.6, 2.5);
-      ctx.fillRect(i * STRIP_W, drawStart + wallH - 2.5, STRIP_W + 0.6, 2.5);
     }
 
-    // Gather all right-sized 3D billboards!
+    // Gather all 3D billboards on the current layer (automatically 35% smaller via WALL_SCALE!)
     const sprites = [];
 
-    for (const sw of switches) {
-      sprites.push({ type: 'prop', data: sw, x: sw.x, y: sw.y, scale: 0.85 });
+    if (layerIndex === 0) {
+      for (const sw of switches) {
+        sprites.push({ type: 'prop', data: sw, x: sw.x, y: sw.y, scale: 0.92 });
+      }
     }
-    for (const sc of scenicProps) {
-      sprites.push({ type: 'prop', data: sc, x: sc.x, y: sc.y, scale: 1.22 });
+    for (const tp of L.teleporters) {
+      sprites.push({ type: 'prop', data: tp, x: tp.x, y: tp.y, scale: 1.25 });
     }
-    if (giftBox && !giftBox.collected) {
-      sprites.push({ type: 'prop', data: giftBox, x: giftBox.x, y: giftBox.y, scale: 0.8 });
+    for (const jp of L.jumpPads) {
+      sprites.push({ type: 'prop', data: jp, x: jp.x, y: jp.y, scale: 0.85 });
     }
-    if (portal) {
-      sprites.push({ type: 'prop', data: portal, x: portal.x, y: portal.y, scale: 1.25 });
+    for (const pw of L.powerups) {
+      if (!pw.collected) sprites.push({ type: 'prop', data: pw, x: pw.x, y: pw.y, scale: 0.82 });
     }
-    for (const c of cupcakes) {
-      if (!c.collected) sprites.push({ type: 'prop', data: c, x: c.x, y: c.y, scale: 0.6 });
+    for (const sc of L.scenicProps) {
+      sprites.push({ type: 'prop', data: sc, x: sc.x, y: sc.y, scale: 1.32 });
     }
-    for (const peel of bananaPeels) {
-      sprites.push({ type: 'prop', data: peel, x: peel.x, y: peel.y, scale: 0.58 });
+    if (giftBox && !giftBox.collected && giftBox.layer === layerIndex) {
+      sprites.push({ type: 'prop', data: giftBox, x: giftBox.x, y: giftBox.y, scale: 0.88 });
+    }
+    if (portal && portal.layer === layerIndex) {
+      sprites.push({ type: 'prop', data: portal, x: portal.x, y: portal.y, scale: 1.35 });
+    }
+    for (const c of L.cupcakes) {
+      if (!c.collected) sprites.push({ type: 'prop', data: c, x: c.x, y: c.y, scale: 0.68 });
+    }
+    for (const peel of L.bananaPeels) {
+      sprites.push({ type: 'prop', data: peel, x: peel.x, y: peel.y, scale: 0.64 });
     }
     for (const e of enemies) {
+      if (e.layer !== layerIndex) continue;
       if (!e.cheered || e.isBoss || e.cheerFloat < 3.6) {
-        const sc = e.isBoss ? 1.42 : e.kind === 'sprout' ? 0.65 : e.kind === 'llama' ? 0.98 : e.kind === 'bee' ? 0.76 : 0.86;
+        const sc = e.isBoss ? 1.55 : e.kind === 'sprout' ? 0.72 : e.kind === 'llama' ? 1.05 : e.kind === 'bee' ? 0.84 : 0.94;
         sprites.push({ type: e.isCritter ? 'critter' : 'enemy', data: e, x: e.x, y: e.y, scale: sc });
       }
     }
     for (const p of projectiles) {
-      sprites.push({ type: 'proj', data: p, x: p.x, y: p.y, scale: 0.8 });
+      sprites.push({ type: 'proj', data: p, x: p.x, y: p.y, scale: 0.85 });
     }
     for (const pt of particles) {
-      sprites.push({ type: 'particle', data: pt, x: pt.x, y: pt.y, scale: 0.38 });
+      sprites.push({ type: 'particle', data: pt, x: pt.x, y: pt.y, scale: 0.4 });
     }
     for (const ft of floatTexts) {
       sprites.push({ type: 'text', data: ft, x: ft.x, y: ft.y, scale: 1.0 });
@@ -1715,7 +1909,7 @@
       if (visLeft === -1) continue;
 
       const perpDist = transformY;
-      const screenY = H / 2 + (s.type === 'prop' && s.data.kind === 'cupcake' ? spriteSize * 0.24 : 0);
+      const screenY = horizonY + (s.type === 'prop' && s.data.kind === 'cupcake' ? spriteSize * 0.24 : 0);
 
       ctx.save();
       ctx.beginPath();
@@ -1729,28 +1923,25 @@
       } else if (s.type === 'prop') {
         window.CartoonArt.drawCartoonProp(ctx, screenX, screenY + spriteSize * 0.08, spriteSize, s.data, time);
       } else if (s.type === 'proj') {
-        window.CartoonArt.drawProjectile(ctx, screenX, H / 2, spriteSize, s.data, time);
+        window.CartoonArt.drawProjectile(ctx, screenX, horizonY, spriteSize, s.data, time);
       } else if (s.type === 'particle') {
         const pt = s.data;
         ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
         ctx.fillStyle = pt.color;
         ctx.strokeStyle = '#1e1b4b';
         ctx.lineWidth = 2;
-        const pr = Math.max(3, (pt.size / perpDist) * 1.2);
-        const py = H / 2 - (pt.z * WALL_SCALE * 0.25) / perpDist;
-        ctx.beginPath();
-        ctx.arc(screenX, py, pr, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
+        const pr = Math.max(2.5, (pt.size / perpDist) * 1.1);
+        const py = horizonY - (pt.z * WALL_SCALE * 0.3) / perpDist;
+        ctx.beginPath(); ctx.arc(screenX, py, pr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       } else if (s.type === 'text') {
         const ft = s.data;
         ctx.globalAlpha = Math.max(0, ft.life / ft.maxLife);
-        const fontSize = Math.min(30, Math.max(14, Math.floor(38 / perpDist)));
+        const fontSize = Math.min(26, Math.max(13, Math.floor(34 / perpDist)));
         ctx.font = `900 ${fontSize}px "Trebuchet MS", sans-serif`;
         ctx.textAlign = 'center';
         ctx.lineWidth = 4;
         ctx.strokeStyle = '#1e1b4b';
-        const ty = H / 2 - (52 + ft.zOffset) / Math.max(0.85, perpDist * 0.65);
+        const ty = horizonY - (44 + ft.zOffset) / Math.max(0.85, perpDist * 0.65);
         ctx.strokeText(ft.text, screenX, ty);
         ctx.fillStyle = ft.color;
         ctx.fillText(ft.text, screenX, ty);
@@ -1759,34 +1950,40 @@
       ctx.restore();
     }
 
-    // Floating Ambient World Sparkles / Soap Bubbles / Fireflies drifting gently in the foreground air!
+    // Floating Ambient World Sparkles / Soap Bubbles / Fireflies!
     for (let i = 0; i < 12; i++) {
       const ax = ((i * 173 + time * (22 + (i % 3) * 11) - player.angle * 180) % W + W) % W;
       const ay = ((H - ((time * (18 + (i % 4) * 7) + i * 71) % H)) + H) % H;
       if (stageIndex === 0) {
-        // Floating candy sparkles / petals
         ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.75)' : 'rgba(253,224,71,0.75)';
-        ctx.beginPath(); ctx.arc(ax, ay, 3 + (i % 3), 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(ax, ay, 2.8 + (i % 3), 0, Math.PI * 2); ctx.fill();
       } else if (stageIndex === 1) {
-        // Floating iridescent valley soap bubbles!
         ctx.strokeStyle = 'rgba(255,255,255,0.72)'; ctx.lineWidth = 2;
         ctx.fillStyle = 'rgba(186,230,253,0.22)';
-        ctx.beginPath(); ctx.arc(ax, ay, 6 + (i % 4) * 2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.arc(ax, ay, 5 + (i % 4) * 1.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       } else {
-        // Glowing cosmic stardust fireflies!
         const glow = 0.4 + Math.abs(Math.sin(time * 4 + i)) * 0.6;
         ctx.fillStyle = `rgba(253, 224, 71, ${glow})`;
-        ctx.beginPath(); ctx.arc(ax, ay, 3.5 + (i % 3), 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(ax, ay, 3 + (i % 3), 0, Math.PI * 2); ctx.fill();
       }
     }
 
+    // Sleek 35% Smaller Serious Sam-Style Weapon Viewmodel!
     if (mode === 'playing') {
       const wp = WEAPONS[currentWeaponIdx];
-      window.CartoonArt.drawWeaponViewmodel(ctx, W, H, wp.id, weaponRecoil, player.walkBob, time, muzzleFlash);
+      window.CartoonArt.drawWeaponViewmodel(ctx, W, H, wp.id, weaponRecoil, player.walkBob, time, muzzleFlash, player.turboTimer > 0);
+    }
+
+    // Doom-Style Teleport Warp Flash!
+    if (player.warpFlash > 0) {
+      ctx.fillStyle = player.warpColor;
+      ctx.globalAlpha = player.warpFlash * 0.55;
+      ctx.fillRect(0, 0, W, H);
+      ctx.globalAlpha = 1;
     }
 
     if (player.bonkShake > 0) {
-      ctx.fillStyle = `rgba(244, 63, 94, ${player.bonkShake * 0.28})`;
+      ctx.fillStyle = `rgba(244, 63, 94, ${player.bonkShake * 0.25})`;
       ctx.fillRect(0, 0, W, H);
     }
 
@@ -1795,9 +1992,11 @@
   }
 
   function renderMinimap() {
-    if (!map.length) return;
-    const rows = map.length;
-    const cols = map[0].length;
+    if (!layersState.length || minimapFrame.classList.contains('hidden')) return;
+    const L = curLayer();
+    const m = L.map;
+    const rows = m.length;
+    const cols = m[0].length;
     const cellW = miniCanvas.width / cols;
     const cellH = miniCanvas.height / rows;
 
@@ -1806,49 +2005,48 @@
 
     for (let y = 0; y < rows; y++) {
       for (let x = 0; x < cols; x++) {
-        const tile = map[y][x];
-        if (tile === 0) {
-          miniCtx.fillStyle = '#fef9c3';
-        } else if (tile === 7 || tile === 12) {
-          miniCtx.fillStyle = '#f43f5e';
-        } else {
-          miniCtx.fillStyle = '#475569';
-        }
+        const tile = m[y][x];
+        if (tile === 0) miniCtx.fillStyle = layerIndex === 1 ? '#e0f2fe' : '#fef9c3';
+        else if (tile === 7 || tile === 12) miniCtx.fillStyle = '#f43f5e';
+        else if (tile >= 13 && tile <= 15) miniCtx.fillStyle = '#38bdf8';
+        else miniCtx.fillStyle = '#475569';
         miniCtx.fillRect(x * cellW, y * cellH, cellW - 0.3, cellH - 0.3);
       }
     }
 
-    // Scenic trees/mushrooms (tiny soft mint dots)
-    miniCtx.fillStyle = '#86efac';
-    for (const sc of scenicProps) {
+    // Staircase Teleporters & Warp Pads (Bright Cyan/Purple Diamonds!)
+    for (const tp of L.teleporters) {
+      miniCtx.fillStyle = tp.kind === 'warp_pad' ? '#4ade80' : '#06b6d4';
       miniCtx.beginPath();
-      miniCtx.arc(sc.x * cellW, sc.y * cellH, 2.2, 0, Math.PI * 2);
+      miniCtx.arc(tp.x * cellW, tp.y * cellH, 3.6, 0, Math.PI * 2);
       miniCtx.fill();
     }
 
-    // Puzzle switches
-    for (const sw of switches) {
-      miniCtx.fillStyle = sw.activated ? '#4ade80' : '#facc15';
-      miniCtx.beginPath();
-      miniCtx.arc(sw.x * cellW, sw.y * cellH, 3.6, 0, Math.PI * 2);
-      miniCtx.fill();
+    // Puzzle switches (Layer 0)
+    if (layerIndex === 0) {
+      for (const sw of switches) {
+        miniCtx.fillStyle = sw.activated ? '#4ade80' : '#facc15';
+        miniCtx.beginPath();
+        miniCtx.arc(sw.x * cellW, sw.y * cellH, 3.2, 0, Math.PI * 2);
+        miniCtx.fill();
+      }
     }
 
-    // Rainbow Portal
-    if (portal) {
-      const pr = portal.unlocked ? 4.8 + Math.sin(time * 8) * 1.4 : 3.5;
+    // Portal (if on current layer)
+    if (portal && portal.layer === layerIndex) {
+      const pr = portal.unlocked ? 4.4 + Math.sin(time * 8) * 1.2 : 3.2;
       miniCtx.fillStyle = portal.unlocked ? '#38bdf8' : '#94a3b8';
       miniCtx.beginPath();
       miniCtx.arc(portal.x * cellW, portal.y * cellH, pr, 0, Math.PI * 2);
       miniCtx.fill();
     }
 
-    // Grumps (Red / Purple Boss) vs Minecraft-style Blocky Critters (Orange!)
+    // Enemies & Critters on current layer
     for (const e of enemies) {
-      if (e.cheered) continue;
+      if (e.cheered || e.layer !== layerIndex) continue;
       miniCtx.fillStyle = e.isBoss ? '#a855f7' : (e.isCritter ? '#fb923c' : '#ef4444');
       miniCtx.beginPath();
-      miniCtx.arc(e.x * cellW, e.y * cellH, e.isBoss ? 5 : 3, 0, Math.PI * 2);
+      miniCtx.arc(e.x * cellW, e.y * cellH, e.isBoss ? 4.4 : 2.6, 0, Math.PI * 2);
       miniCtx.fill();
     }
 
@@ -1861,17 +2059,17 @@
     miniCtx.fillStyle = 'rgba(34, 197, 94, 0.28)';
     miniCtx.beginPath();
     miniCtx.moveTo(0, 0);
-    miniCtx.arc(0, 0, 18, -FOV / 2, FOV / 2);
+    miniCtx.arc(0, 0, 15, -FOV / 2, FOV / 2);
     miniCtx.closePath();
     miniCtx.fill();
 
     miniCtx.fillStyle = '#22c55e';
     miniCtx.strokeStyle = '#1e1b4b';
-    miniCtx.lineWidth = 1.4;
+    miniCtx.lineWidth = 1.2;
     miniCtx.beginPath();
-    miniCtx.moveTo(6, 0);
-    miniCtx.lineTo(-4, -4);
-    miniCtx.lineTo(-4, 4);
+    miniCtx.moveTo(5.5, 0);
+    miniCtx.lineTo(-3.5, -3.5);
+    miniCtx.lineTo(-3.5, 3.5);
     miniCtx.closePath();
     miniCtx.fill();
     miniCtx.stroke();
@@ -1890,6 +2088,10 @@
     if (mode !== 'playing') return;
 
     if (e.code === 'Space') e.preventDefault();
+    if (e.code === 'Tab') {
+      e.preventDefault();
+      minimapFrame.classList.toggle('hidden');
+    }
     if (e.code === 'KeyF') tryInteract();
     if (e.code === 'KeyM') {
       const muted = audio.toggleMute();
@@ -1899,9 +2101,9 @@
       const hint = !puzzleSolved
         ? stage.mascotIntro
         : !portal.unlocked
-          ? 'Follow your Compass or red dots on the Open World Map to cheer up the Grumps — hold Shift for Zoomies!'
-          : 'All Grumps are giggling! Follow the Compass to the pulsing blue Rainbow Portal!';
-      showMascot(hint, 6.5);
+          ? 'Follow your Compass! Walk into cyan 🔼 Staircase Teleporters to explore the upper Sky Deck!'
+          : 'All Grumps giggling! Follow your Compass to the swirling Rainbow Exit Portal!';
+      showMascot(hint, 6);
     }
     if (e.code >= 'Digit1' && e.code <= 'Digit6') {
       selectWeapon(Number(e.code.replace('Digit', '')) - 1);
@@ -2025,14 +2227,18 @@
     e.currentTarget.textContent = muted ? '🔇' : '🔊';
   });
 
+  document.getElementById('btn-map').addEventListener('click', () => {
+    minimapFrame.classList.toggle('hidden');
+  });
+
   document.getElementById('btn-hint').addEventListener('click', () => {
     if (mode !== 'playing') return;
     const hint = !puzzleSolved
       ? stage.mascotIntro
       : !portal.unlocked
-        ? 'Follow your Compass or red dots on the Open World Map to cheer up the Grumps — hold Shift for Zoomies!'
-        : 'All Grumps are giggling! Follow the Compass to the pulsing blue Rainbow Portal!';
-    showMascot(hint, 6.5);
+        ? 'Follow your Compass! Walk into cyan 🔼 Staircase Teleporters to explore the upper Sky Deck!'
+        : 'All Grumps giggling! Follow your Compass to the swirling Rainbow Exit Portal!';
+    showMascot(hint, 6);
   });
 
   document.getElementById('btn-pause').addEventListener('click', () => togglePause());
