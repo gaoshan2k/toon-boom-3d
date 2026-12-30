@@ -1,5 +1,5 @@
-// TOON BOOM! 3D v7 — High-Octane Action Cartoon Arena FPS
-// 8 Unlocked Blasters (1-8), Zero Puzzle Delays, Turbo Dash, Rocket-Kick/Parry, Wave Drops & Multi-Layer Sky Arenas!
+// TOON BOOM! 3D v8 — Adversarial-Hardened High-Octane Action Cartoon Arena FPS
+// 8 Unlocked Blasters, 3D Railgun/BFG Lightning Beams, Explosion Shockwaves, Directional Hit-Arcs, Telegraphed Parries & Sub-Stepped Physics!
 (() => {
   const canvas = document.getElementById('game-canvas');
   const ctx = canvas.getContext('2d');
@@ -39,7 +39,6 @@
   const stageBadge = document.getElementById('stage-badge');
   const layerBadge = document.getElementById('layer-badge');
   const objectiveText = document.getElementById('objective-text');
-  const puzzleDots = document.getElementById('puzzle-dots');
   const compassRow = document.getElementById('compass-row');
   const mascotBubble = document.getElementById('mascot-bubble');
   const mascotText = document.getElementById('mascot-text');
@@ -63,7 +62,8 @@
   const minimapFrame = document.getElementById('minimap-frame');
   const minimapLabel = document.getElementById('minimap-label');
   const crosshair = document.getElementById('crosshair');
-  const interactPrompt = document.getElementById('interact-prompt');
+  const pipDash = document.getElementById('pip-dash');
+  const pipKick = document.getElementById('pip-kick');
   const comboBanner = document.getElementById('combo-banner');
   const unlockToast = document.getElementById('unlock-toast');
 
@@ -103,6 +103,8 @@
   let weaponCooldown = 0;
   let weaponRecoil = 0;
   let muzzleFlash = 0;
+  let equipAnim = 0;
+  let minigunHeat = 0;
   let kickCooldown = 0;
   let kickAnim = 0;
   let hitStopTimer = 0;
@@ -122,6 +124,9 @@
   let enemies = [];
   let projectiles = [];
   let particles = [];
+  let beams = [];       // 3D electric Railgun & BFG lightning beams!
+  let shockwaves = [];  // 3D expanding comic explosion shockwave rings!
+  let damageArcs = [];  // Directional red hit-indicator arcs around crosshair!
   let floatTexts = [];
 
   const keys = {};
@@ -180,6 +185,14 @@
     }, 2400);
   }
 
+  function spawnBeam(x1, y1, x2, y2, color = '#38bdf8', coreColor = '#ffffff', width = 6, life = 0.24) {
+    beams.push({ x1, y1, x2, y2, color, coreColor, width, life, maxLife: life });
+  }
+
+  function spawnShockwave(x, y, scale = 1.6, color = '#facc15', life = 0.34) {
+    shockwaves.push({ x, y, scale, color, life, maxLife: life });
+  }
+
   function getSecretCounts() {
     let found = 0;
     let total = 0;
@@ -236,8 +249,11 @@
 
   function selectWeapon(idx) {
     if (idx < 0 || idx >= WEAPONS.length) return;
+    if (idx !== currentWeaponIdx) {
+      equipAnim = 1.0;
+    }
     currentWeaponIdx = idx;
-    weaponRecoil = 0.28;
+    weaponRecoil = 0.18;
     buildWeaponsBar();
   }
 
@@ -268,6 +284,9 @@
       leapAir: 0,
       sneezeWindup: 0,
       sneezeCooldown: 0,
+      chargeTimer: 0,
+      burstLeft: 0,
+      burstTick: 0,
       bossPhase: 1,
       bobOffset: idxOffset * 1.3 + Math.random() * 2,
       hitFlash: 0,
@@ -296,6 +315,7 @@
         spawned.critterAggro = Boolean(re.isCritter);
         enemies.push(spawned);
         if (spawned.layer === layerIndex) {
+          spawnShockwave(spawned.x, spawned.y, 1.3, '#38bdf8', 0.35);
           spawnParticles(spawned.x, spawned.y, ['#38bdf8', '#facc15', '#ef4444', '#ffffff'], 24);
           spawnFloatText(spawned.x, spawned.y, '⚡ DROP POD!', '#38bdf8');
         }
@@ -419,7 +439,6 @@
       secretsVal.textContent = `${sec.found}/${sec.total}`;
     }
 
-    puzzleDots.innerHTML = '';
     if (!portal.unlocked) {
       const rem = enemies.filter((e) => !e.isCritter && !e.cheered).length;
       const remUp = enemies.filter((e) => !e.isCritter && !e.cheered && e.layer === 1).length;
@@ -513,18 +532,18 @@
     player.launchVy = 0;
     player.strafeRoll = 0;
 
+    equipAnim = 0.6;
+    minigunHeat = 0;
     kickCooldown = 0;
     kickAnim = 0;
     hitStopTimer = 0;
     if (skillshotFeed) skillshotFeed.innerHTML = '';
-    if (interactPrompt) interactPrompt.classList.add('hidden');
 
     giftBox = stage.giftBox ? { ...stage.giftBox, kind: 'gift', collected: false } : null;
     portal = { ...stage.portal, kind: 'portal', unlocked: false };
 
     enemies = stage.enemies.map((e, i) => makeRuntimeEnemy(e, i));
 
-    // Optional Turbo Swarm Mode spawns reinforcements IMMEDIATELY alongside main squad!
     if (chkSwarm && chkSwarm.checked && stage.reinforcements) {
       reinforcementsSpawned = true;
       stage.reinforcements.forEach((re, ri) => {
@@ -534,6 +553,9 @@
 
     projectiles = [];
     particles = [];
+    beams = [];
+    shockwaves = [];
+    damageArcs = [];
     floatTexts = [];
     combo = 0;
     comboTimer = 0;
@@ -560,18 +582,17 @@
     player.launchVy = 0;
     projectiles = [];
     particles = [];
+    beams = [];
+    shockwaves = [];
+    damageArcs = [];
     floatTexts = [];
 
     audio.playTeleport(goingUp);
     spawnParticles(player.x + Math.cos(player.angle) * 1.5, player.y + Math.sin(player.angle) * 1.5, ['#38bdf8', '#facc15', '#ef4444', '#4ade80'], 24);
 
-    if (tp.kind === 'warp_pad') {
-      showToast('🌀 EXPRESS ARENA WARP!', 1.8);
-    } else if (layerIndex === 1) {
-      showToast(`🔼 WARPED UP TO ${curLayer().name}!`, 2.2);
-    } else {
-      showToast(`🔽 WARPED DOWN TO ${curLayer().name}!`, 2.2);
-    }
+    if (tp.kind === 'warp_pad') showToast('🌀 EXPRESS ARENA WARP!', 1.8);
+    else if (layerIndex === 1) showToast(`🔼 WARPED UP TO ${curLayer().name}!`, 2.2);
+    else showToast(`🔽 WARPED DOWN TO ${curLayer().name}!`, 2.2);
 
     updateHud();
     updateCompass();
@@ -626,9 +647,7 @@
     if (alertPack && c.kind === 'wolf') {
       for (const mate of enemies) {
         if (mate !== c && mate.layer === c.layer && mate.kind === 'wolf' && !mate.cheered && !mate.critterAggro) {
-          if (Math.hypot(mate.x - c.x, mate.y - c.y) < 8.5) {
-            alertCritter(mate, false);
-          }
+          if (Math.hypot(mate.x - c.x, mate.y - c.y) < 8.5) alertCritter(mate, false);
         }
       }
     }
@@ -660,6 +679,61 @@
     return bestTarget;
   }
 
+  // Instant Hitscan Piercing Shock-Railgun with Crackling 3D Electric Beam!
+  function fireRailgunBeam(aimAngle, dmgScale) {
+    const stepLen = 0.2;
+    let ex = player.x;
+    let ey = player.y;
+    const hitSet = new Set();
+    const L = curLayer();
+    const baseDmg = Math.round(WEAPONS[currentWeaponIdx].damage * dmgScale);
+
+    for (let s = 0; s < 142; s++) {
+      const nx = ex + Math.cos(aimAngle) * stepLen;
+      const ny = ey + Math.sin(aimAngle) * stepLen;
+      if (isWall(nx, ny)) break;
+      ex = nx;
+      ey = ny;
+
+      for (const b of (L.barrels || [])) {
+        if (!b.exploded && Math.hypot(b.x - ex, b.y - ey) < 0.72) explodeBarrel(b, 0, false);
+      }
+      for (const pn of (L.pinatas || [])) {
+        if (!pn.smashed && Math.hypot(pn.x - ex, pn.y - ey) < 0.72) hitPinata(pn, 2);
+      }
+      for (const dk of (L.secrets || [])) {
+        if (!dk.collected && Math.hypot(dk.x - ex, dk.y - ey) < 0.7) collectSecret(dk);
+      }
+      for (const e of enemies.slice()) {
+        if (e.cheered || e.layer !== layerIndex || hitSet.has(e)) continue;
+        const hitRad = e.isBoss ? 1.05 : 0.72;
+        if (Math.hypot(e.x - ex, e.y - ey) < hitRad) {
+          hitSet.add(e);
+          hitEnemy(e, {
+            damage: baseDmg,
+            kind: 'railgun',
+            vx: Math.cos(aimAngle) * 14,
+            vy: Math.sin(aimAngle) * 14,
+            knockback: 0.9,
+            word: '⚡ MEGA-ZAP!',
+          });
+        }
+      }
+    }
+
+    // Offset visual start slightly right-handed from muzzle (clamped to impact distance if point-blank)
+    const hitDist = Math.hypot(ex - player.x, ey - player.y);
+    const muzzleDist = Math.min(0.55, hitDist * 0.6);
+    const muzzleX = player.x + Math.cos(aimAngle) * muzzleDist - Math.sin(aimAngle) * 0.14;
+    const muzzleY = player.y + Math.sin(aimAngle) * muzzleDist + Math.cos(aimAngle) * 0.14;
+    spawnBeam(muzzleX, muzzleY, ex, ey, '#a855f7', '#38bdf8', 9, 0.3);
+    spawnParticles(ex, ey, ['#38bdf8', '#a855f7', '#ffffff'], 16);
+    if (hitSet.size >= 2) {
+      triggerHitStop(0.042);
+      pushSkillshot(`⚡ RAILGUN COLLATERAL x${hitSet.size}! +200`, 200, 'crit');
+    }
+  }
+
   function fireWeapon() {
     if (weaponCooldown > 0 || mode !== 'playing') return;
     const wp = WEAPONS[currentWeaponIdx];
@@ -669,8 +743,11 @@
     muzzleFlash = 1.0;
     audio.playWeapon(wp.id);
 
+    if (wp.id === 'minigun') {
+      minigunHeat = Math.min(1.0, minigunHeat + 0.14);
+    }
     if (wp.id === 'shotgun' || wp.id === 'rocket' || wp.id === 'railgun' || wp.id === 'bfg') {
-      player.camShake = Math.max(player.camShake, wp.id === 'bfg' ? 0.55 : 0.28);
+      player.camShake = Math.max(player.camShake, wp.id === 'bfg' ? 0.55 : 0.3);
     }
 
     let aimAngle = player.angle;
@@ -681,6 +758,12 @@
 
     const dmgScale = player.turboTimer > 0 ? 1.3 : 1.0;
 
+    // Instant piercing lightning beam for Shock-Railgun!
+    if (wp.pierce) {
+      fireRailgunBeam(aimAngle, dmgScale);
+      return;
+    }
+
     if (wp.twin) {
       const px = -Math.sin(aimAngle) * 0.14;
       const py = Math.cos(aimAngle) * 0.14;
@@ -690,6 +773,8 @@
           kind: wp.id,
           x: player.x + Math.cos(aimAngle) * 0.4 + px * side,
           y: player.y + Math.sin(aimAngle) * 0.4 + py * side,
+          z: 0,
+          vz: 0,
           vx: Math.cos(aimAngle) * wp.speed,
           vy: Math.sin(aimAngle) * wp.speed,
           damage: Math.round(wp.damage * dmgScale),
@@ -715,16 +800,17 @@
         kind: wp.id,
         x: player.x + Math.cos(ang) * 0.4,
         y: player.y + Math.sin(ang) * 0.4,
+        z: wp.id === 'cluster' ? 0.05 : 0,
+        vz: wp.id === 'cluster' ? 2.6 : 0,
         vx: Math.cos(ang) * wp.speed,
         vy: Math.sin(ang) * wp.speed,
         damage: Math.round(wp.damage * dmgScale),
         splash: wp.splash || 0,
         splashDamage: Math.round((wp.splashDamage || 0) * dmgScale),
         clusters: wp.clusters || 0,
-        pierce: Boolean(wp.pierce),
-        hitIds: wp.pierce ? new Set() : null,
         bfgZap: Boolean(wp.bfgZap),
         zapTick: 0.08,
+        trailTick: 0.03,
         knockback: wp.knockback || 0.3,
         word: wp.word,
         bouncesLeft: wp.bounces || 0,
@@ -763,7 +849,7 @@
     audio.playTone(250, 560, 0.1, 'sawtooth', 0.09);
   }
 
-  function detonateExplosion(x, y, radius, dmg, kind = 'rocket') {
+  function detonateExplosion(x, y, radius, dmg, kind = 'rocket', directTarget = null) {
     audio.playRocketBoom();
     triggerHitStop(kind === 'bfg' ? 0.048 : 0.036);
     player.camShake = Math.max(player.camShake, kind === 'bfg' ? 1.0 : 0.72);
@@ -771,13 +857,14 @@
       ? ['#4ade80', '#22c55e', '#fef08a', '#ffffff']
       : ['#ef4444', '#f97316', '#facc15', '#ffffff'];
     spawnParticles(x, y, cols, kind === 'bfg' ? 52 : 34);
+    spawnShockwave(x, y, kind === 'bfg' ? 2.6 : 1.75, kind === 'bfg' ? '#4ade80' : '#f97316', 0.36);
     spawnFloatText(x, y, kind === 'bfg' ? '☢️ NOVA BLAST!!' : '💥 KABOOM!', kind === 'bfg' ? '#4ade80' : '#f97316');
 
-    let multiHits = 0;
-    for (const e of enemies) {
-      if (e.cheered || e.layer !== layerIndex) continue;
+    let multiHits = directTarget ? 1 : 0;
+    for (const e of enemies.slice()) {
+      if (e === directTarget || e.cheered || e.layer !== layerIndex) continue;
       const d = Math.hypot(e.x - x, e.y - y);
-      if (d < radius) {
+      if (d < radius && hasLineOfSight(x, y, e.x, e.y, layerIndex)) {
         multiHits++;
         const ang = Math.atan2(e.y - y, e.x - x);
         const falloff = Math.max(0.55, 1 - d / (radius * 1.4));
@@ -795,18 +882,16 @@
 
     const L = curLayer();
     for (const b of (L.barrels || [])) {
-      if (!b.exploded && b.fuseTimer <= 0 && Math.hypot(b.x - x, b.y - y) < radius + 0.5) {
-        b.fuseTimer = 0.1;
-      }
+      if (!b.exploded && b.fuseTimer <= 0 && Math.hypot(b.x - x, b.y - y) < radius + 0.5) b.fuseTimer = 0.1;
     }
     for (const pn of (L.pinatas || [])) {
-      if (!pn.smashed && Math.hypot(pn.x - x, pn.y - y) < radius) {
-        hitPinata(pn, 3);
-      }
+      if (!pn.smashed && Math.hypot(pn.x - x, pn.y - y) < radius) hitPinata(pn, 3);
     }
 
     if (kind === 'bfg' && multiHits >= 2) {
       pushSkillshot(`☢️ NOVA OBLITERATION x${multiHits}! +250`, 250, 'crit');
+    } else if (kind === 'mortar_parry' && multiHits >= 1) {
+      pushSkillshot(`↩️ MORTAR COUNTER-BLAST! +250`, 250, 'crit');
     } else if (multiHits >= 3) {
       pushSkillshot(`🚀 MULTI-BLAST x${multiHits}! +200`, 200, 'crit');
     }
@@ -821,6 +906,8 @@
         kind: 'cluster_mini',
         x,
         y,
+        z: 0.15,
+        vz: 3.4 + Math.random() * 1.4,
         vx: Math.cos(ang) * spd,
         vy: Math.sin(ang) * spd,
         damage: 46,
@@ -830,7 +917,7 @@
         word: 'POP-BOOM!',
         bouncesLeft: 1,
         bouncesDone: 0,
-        life: 0.48 + Math.random() * 0.18,
+        life: 0.52 + Math.random() * 0.18,
         explodeOnExpire: true,
       });
     }
@@ -863,6 +950,7 @@
       audio.playMegaPop();
       triggerHitStop(0.036);
       player.camShake = Math.max(player.camShake, 0.45);
+      spawnShockwave(pinata.x, pinata.y, 1.35, '#facc15', 0.3);
       spawnParticles(pinata.x, pinata.y, ['#ef4444', '#facc15', '#22c55e', '#38bdf8', '#ffffff'], 38);
       spawnFloatText(pinata.x, pinata.y, '📦 SUPPLY CRATE CRACKED!', '#facc15');
       pushSkillshot('📦 SUPPLY CRATE! +150', 150, 'secret');
@@ -886,16 +974,17 @@
     audio.playBarrelBoom();
     triggerHitStop(0.042);
     player.camShake = Math.max(player.camShake, 0.95);
+    spawnShockwave(barrel.x, barrel.y, 2.1, '#ef4444', 0.38);
     spawnParticles(barrel.x, barrel.y, ['#ef4444', '#f97316', '#facc15', '#ffffff'], 46);
     spawnFloatText(barrel.x, barrel.y, chainDepth > 0 ? '💥 CHAIN BLAST!!' : '💥 BARREL BOOM!', '#ef4444');
 
     let hitCount = 0;
-    for (const e of enemies) {
+    for (const e of enemies.slice()) {
       if (e.cheered || e.layer !== layerIndex) continue;
       const dx = e.x - barrel.x;
       const dy = e.y - barrel.y;
       const d = Math.hypot(dx, dy);
-      if (d < 3.9) {
+      if (d < 3.9 && hasLineOfSight(barrel.x, barrel.y, e.x, e.y, layerIndex)) {
         hitCount++;
         const ang = Math.atan2(dy, dx);
         hitEnemy(e, {
@@ -921,20 +1010,13 @@
     }
 
     for (const pn of (L.pinatas || [])) {
-      if (!pn.smashed && Math.hypot(pn.x - barrel.x, pn.y - barrel.y) < 3.5) {
-        hitPinata(pn, 3);
-      }
+      if (!pn.smashed && Math.hypot(pn.x - barrel.x, pn.y - barrel.y) < 3.5) hitPinata(pn, 3);
     }
 
-    if (isYeetStrike) {
-      pushSkillshot('🎳 BARREL STRIKE! +250', 250, 'crit');
-    } else if (chainDepth >= 1) {
-      pushSkillshot('💥 CHAIN DETONATION! +250', 250, 'crit');
-    } else if (hitCount >= 2) {
-      pushSkillshot(`🔥 MULTI-BLAST x${hitCount}! +200`, 200, 'crit');
-    } else if (hitCount === 1) {
-      pushSkillshot('💥 BARREL BOOM! +100', 100);
-    }
+    if (isYeetStrike) pushSkillshot('🎳 BARREL STRIKE! +250', 250, 'crit');
+    else if (chainDepth >= 1) pushSkillshot('💥 CHAIN DETONATION! +250', 250, 'crit');
+    else if (hitCount >= 2) pushSkillshot(`🔥 MULTI-BLAST x${hitCount}! +200`, 200, 'crit');
+    else if (hitCount === 1) pushSkillshot('💥 BARREL BOOM! +100', 100);
   }
 
   // Jet-Boosted Rocket-Boot Power Kick + Ultrakill Projectile Parry! (Right-Click / X)
@@ -955,17 +1037,23 @@
       let diff = Math.atan2(dy, dx) - player.angle;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
-      return Math.abs(diff) < maxCone;
+      if (Math.abs(diff) >= maxCone) return false;
+      return hasLineOfSight(player.x, player.y, tx, ty, layerIndex);
     };
 
-    // 1. PARRY Enemy Plasma Bolts!
+    // 1. PARRY Enemy Plasma Bolts & Heavy Cannon-Bot Mortars!
     let parriedAny = false;
     for (const p of projectiles) {
-      if (!p.fromPlayer && inFrontCone(p.x, p.y, 3.0, 0.88)) {
+      if (!p.fromPlayer && inFrontCone(p.x, p.y, 3.1, 0.88)) {
         p.fromPlayer = true;
         p.vx = fdx * 17.5;
         p.vy = fdy * 17.5;
-        p.damage = 85;
+        p.damage = p.kind === 'mortar' ? 115 : 85;
+        if (p.kind === 'mortar') {
+          p.splash = 3.2;
+          p.splashDamage = 95;
+          p.parriedMortar = true;
+        }
         p.knockback = 1.3;
         p.word = 'PARRIED! ↩️';
         p.parried = true;
@@ -998,14 +1086,12 @@
 
     // 3. 1-Kick Smash Supply Crates!
     for (const pn of (L.pinatas || [])) {
-      if (!pn.smashed && inFrontCone(pn.x, pn.y, 2.8)) {
-        hitPinata(pn, 3);
-      }
+      if (!pn.smashed && inFrontCone(pn.x, pn.y, 2.8)) hitPinata(pn, 3);
     }
 
     // 4. Rocket-Kick Bots & Beasts!
     let yeetedCount = 0;
-    for (const e of enemies) {
+    for (const e of enemies.slice()) {
       if (e.cheered || e.layer !== layerIndex) continue;
       if (inFrontCone(e.x, e.y, e.isBoss ? 3.2 : 2.9)) {
         yeetedCount++;
@@ -1014,6 +1100,7 @@
         e.yeetVy = fdy * (e.isBoss ? 5.5 : 14.5);
         e.yeetTimer = e.isBoss ? 0.22 : 0.56;
         e.dizzyTimer = Math.max(e.dizzyTimer, e.isBoss ? 0.5 : 1.4);
+        e.chargeTimer = 0; // Interrupt enemy charge!
         hitEnemy(e, {
           damage: 28,
           kind: 'kick',
@@ -1042,9 +1129,7 @@
     const isCrit = proj.damage > 0 && !proj.isSplash && Math.random() < critChance;
     const critMult = isCrit ? 1.75 : 1.0;
 
-    if (proj.damage > 0) {
-      audio.playHitConfirm(combo, isCrit);
-    }
+    if (proj.damage > 0) audio.playHitConfirm(combo, isCrit);
 
     enemy.hp -= Math.round(proj.damage * critMult);
     enemy.hitFlash = 0.18;
@@ -1057,7 +1142,6 @@
       pushSkillshot('⚡ SUPER CRIT! +50', 50, 'crit');
     }
 
-    // Poppable Battle Helmets / Fins / Antennas when Bots drop <= 50% HP!
     if (!enemy.isBoss && !enemy.isCritter && !enemy.hatPopped && enemy.hp > 0 && enemy.hp <= enemy.maxHp * 0.5) {
       enemy.hatPopped = true;
       audio.playHatPop();
@@ -1085,19 +1169,21 @@
         showMascot('Overlord Mega-Bot launched Combat Drones & reset Med-Cores! Grab Overdrive on the Star Deck!', 5.5);
         const spawns = stage.bossSproutSpawns || [{ x: 13.5, y: 5.5 }, { x: 13.5, y: 11.5 }];
         spawns.forEach((sp, si) => {
-          enemies.push(makeRuntimeEnemy({
+          const drone = makeRuntimeEnemy({
             layer: 0, kind: 'sprout', name: `Drone-${si + 1}`,
             x: sp.x, y: sp.y, hp: 55, color: '#38bdf8', speed: 2.0, shoots: false, isSummon: true,
-          }, enemies.length + si));
+          }, enemies.length + si);
+          enemies.push(drone);
+          spawnShockwave(sp.x, sp.y, 1.1, '#38bdf8', 0.3);
         });
         layersState[0].cupcakes.forEach((c) => { c.collected = false; });
       } else if (enemy.bossPhase === 2 && ratio <= 0.33) {
         enemy.bossPhase = 3;
-        enemy.speed = 1.85;
+        enemy.speed = 1.9;
         audio.playBossPhase();
         triggerHitStop(0.048);
         player.camShake = Math.max(player.camShake, 0.85);
-        showToast('🔥 PHASE 3: MEGA-BOT OVERLOAD! FINISH IT! 💥', 3.0);
+        showToast('🔥 PHASE 3: 4-WAY PLASMA MELTDOWN! FINISH IT! 💥', 3.0);
       }
     }
 
@@ -1109,13 +1195,12 @@
     }, isCrit ? 120 : 85);
 
     spawnParticles(enemy.x, enemy.y, ['#facc15', '#f97316', '#38bdf8', '#ffffff'], 12);
-    if (!isCrit && proj.word) {
-      spawnFloatText(enemy.x, enemy.y, proj.word, '#facc15');
-    }
+    if (!isCrit && proj.word) spawnFloatText(enemy.x, enemy.y, proj.word, '#facc15');
 
     if (enemy.hp <= 0) {
       enemy.cheered = true;
       enemy.dizzyTimer = 0;
+      enemy.chargeTimer = 0;
       enemy.sneezeWindup = 0;
       enemy.yeetTimer = 0;
 
@@ -1129,6 +1214,7 @@
         score += 100 + combo * 25;
       } else {
         audio.playEnemyCheered();
+        if (enemy.isBoss) spawnShockwave(enemy.x, enemy.y, 3.0, '#facc15', 0.55);
         spawnParticles(enemy.x, enemy.y, ['#ef4444', '#facc15', '#38bdf8', '#4ade80', '#ffffff'], enemy.isBoss ? 64 : 32);
         spawnFloatText(enemy.x, enemy.y, enemy.isBoss ? 'MEGA-BOT SCRAPPED! 🏆' : 'SCRAPPED! 💥', '#4ade80');
         score += (enemy.isBoss ? 1200 : 140) + combo * 30;
@@ -1159,6 +1245,37 @@
     }
   }
 
+  function fireEnemyVolley(e, dxE, dyE) {
+    const baseAng = Math.atan2(dyE, dxE);
+    // Fixed Boss Phase 3 check FIRST so 4-way Meltdown barrage actually fires!
+    let shots = [0];
+    if (e.isBoss) {
+      if (e.bossPhase >= 3) shots = [-0.36, -0.12, 0.12, 0.36];
+      else if (e.bossPhase === 2) shots = [-0.26, 0, 0.26];
+    }
+
+    const isMortar = e.kind === 'cannonbot';
+    const spd = e.isBoss ? (e.bossPhase >= 3 ? 5.6 : 5.1) : (isMortar ? 3.9 : 4.7);
+    if (e.kind === 'llama') audio.playCritterAggro('llama');
+
+    shots.forEach((off) => {
+      const ang = baseAng + off;
+      projectiles.push({
+        fromPlayer: false,
+        kind: e.kind === 'llama' ? 'spit' : (isMortar ? 'mortar' : 'enemy'),
+        x: e.x + Math.cos(ang) * 0.5,
+        y: e.y + Math.sin(ang) * 0.5,
+        originX: e.x,
+        originY: e.y,
+        z: 0,
+        vz: 0,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        life: 3.6,
+      });
+    });
+  }
+
   function update(dt) {
     if (mode !== 'playing') {
       time += dt;
@@ -1176,6 +1293,8 @@
     if (weaponCooldown > 0) weaponCooldown = Math.max(0, weaponCooldown - dt);
     if (weaponRecoil > 0) weaponRecoil = Math.max(0, weaponRecoil - dt * 5.0);
     if (muzzleFlash > 0) muzzleFlash = Math.max(0, muzzleFlash - dt * 10.0);
+    if (equipAnim > 0) equipAnim = Math.max(0, equipAnim - dt * 5.2);
+    if (minigunHeat > 0) minigunHeat = Math.max(0, minigunHeat - dt * 0.55);
     if (kickCooldown > 0) kickCooldown = Math.max(0, kickCooldown - dt);
     if (kickAnim > 0) kickAnim = Math.max(0, kickAnim - dt * 2.8);
     if (player.invuln > 0) player.invuln = Math.max(0, player.invuln - dt);
@@ -1186,6 +1305,10 @@
     if (player.dashCooldown > 0) player.dashCooldown = Math.max(0, player.dashCooldown - dt);
     if (player.teleportCooldown > 0) player.teleportCooldown = Math.max(0, player.teleportCooldown - dt);
     if (actionGraceTimer > 0) actionGraceTimer = Math.max(0, actionGraceTimer - dt);
+
+    // Update Dash & Kick ready pips beneath crosshair!
+    if (pipDash) pipDash.classList.toggle('cooling', player.dashCooldown > 0);
+    if (pipKick) pipKick.classList.toggle('cooling', kickCooldown > 0);
 
     if (player.turboTimer > 0) {
       const prevSec = Math.ceil(player.turboTimer);
@@ -1216,7 +1339,7 @@
     if (keys['ArrowLeft'] || keys['KeyQ']) player.angle -= turnSpeed * dt;
     if (keys['ArrowRight'] || keys['KeyE']) player.angle += turnSpeed * dt;
 
-    // Fast High-Octane Arena Movement + Sprint + Turbo Overdrive!
+    // Fast High-Octane Movement with Sub-Stepped Wall Collision (ZERO Dash Tunneling!)
     const sprinting = Boolean(keys['ShiftLeft'] || keys['ShiftRight']);
     const moveSpeed = (sprinting ? 8.8 : 6.3) * (player.turboTimer > 0 ? 1.28 : 1.0);
     let dx = 0;
@@ -1246,10 +1369,16 @@
       stepY += (dy / len) * moveSpeed * dt;
       player.walkBob += dt * (sprinting ? 16 : 12);
     }
-    if (stepX !== 0 || stepY !== 0) {
+    const moveDist = Math.hypot(stepX, stepY);
+    if (moveDist > 0) {
+      const subSteps = Math.max(1, Math.ceil(moveDist / 0.16));
+      const sx = stepX / subSteps;
+      const sy = stepY / subSteps;
       const pad = 0.28;
-      if (!isWall(player.x + stepX + Math.sign(stepX) * pad, player.y)) player.x += stepX;
-      if (!isWall(player.x, player.y + stepY + Math.sign(stepY) * pad)) player.y += stepY;
+      for (let st = 0; st < subSteps; st++) {
+        if (!isWall(player.x + sx + Math.sign(sx) * pad, player.y)) player.x += sx;
+        if (!isWall(player.x, player.y + sy + Math.sign(sy) * pad)) player.y += sy;
+      }
     }
 
     if (mouseDown || keys['Space']) {
@@ -1259,7 +1388,6 @@
     const aimed = findAimTarget();
     crosshair.classList.toggle('on-target', Boolean(aimed));
 
-    // Staircase Teleporters & Arena Warp Pads
     if (player.teleportCooldown <= 0) {
       for (const tp of L.teleporters) {
         if (Math.hypot(tp.x - player.x, tp.y - player.y) < 0.92) {
@@ -1269,7 +1397,6 @@
       }
     }
 
-    // Boost Jump-Pads
     if (player.jumpZ <= 0.05) {
       for (const jp of L.jumpPads) {
         if (Math.hypot(jp.x - player.x, jp.y - player.y) < 0.85) {
@@ -1284,7 +1411,6 @@
       }
     }
 
-    // Overdrive & Shield Power-Ups
     for (const pw of L.powerups) {
       if (!pw.collected && Math.hypot(pw.x - player.x, pw.y - player.y) < 0.92) {
         pw.collected = true;
@@ -1305,7 +1431,6 @@
       }
     }
 
-    // Overdrive Armory Drop Crate
     if (giftBox && !giftBox.collected && giftBox.layer === layerIndex && Math.hypot(giftBox.x - player.x, giftBox.y - player.y) < 1.05) {
       giftBox.collected = true;
       player.turboTimer = Math.max(player.turboTimer, 12.0);
@@ -1319,7 +1444,6 @@
       updateHud();
     }
 
-    // Med-Core Energy Cells
     for (const c of L.cupcakes) {
       if (!c.collected && Math.hypot(c.x - player.x, c.y - player.y) < 0.88) {
         c.collected = true;
@@ -1332,14 +1456,10 @@
       }
     }
 
-    // Secret Champion Stars
     for (const dk of (L.secrets || [])) {
-      if (!dk.collected && Math.hypot(dk.x - player.x, dk.y - player.y) < 0.95) {
-        collectSecret(dk);
-      }
+      if (!dk.collected && Math.hypot(dk.x - player.x, dk.y - player.y) < 0.95) collectSecret(dk);
     }
 
-    // Blast Barrels (chain fuses + Barrel Bowling!)
     for (const b of (L.barrels || [])) {
       if (b.exploded) continue;
       if (b.slideTimer > 0) {
@@ -1370,31 +1490,52 @@
       }
     }
 
-    // Supply Crates flash decay
     for (const pn of (L.pinatas || [])) {
       if (!pn.smashed && pn.hitFlash > 0) pn.hitFlash = Math.max(0, pn.hitFlash - dt);
     }
 
-    // Enter Unlocked Warp Exit!
     if (portal && portal.unlocked && portal.layer === layerIndex && Math.hypot(portal.x - player.x, portal.y - player.y) < 1.1) {
       completeStage();
       return;
     }
 
-    // Update Projectiles (All 8 Blaster Mechanics!)
+    // Update Projectiles with Sub-Stepped Collision, Rocket Smoke, Cluster Hop & BFG LOS Lightning Tethers!
     for (let i = projectiles.length - 1; i >= 0; i--) {
       const p = projectiles[i];
       p.life -= dt;
-      const nx = p.x + p.vx * dt;
-      const ny = p.y + p.vy * dt;
 
-      // BFG-Nova flying plasma arcs zap nearby bots in flight!
+      // Parabolic Z-Arc for Cluster Bombs & Bomblets!
+      if (p.kind === 'cluster' || p.kind === 'cluster_mini') {
+        p.z = (p.z || 0) + (p.vz || 0) * dt;
+        p.vz = (p.vz || 0) - 10.5 * dt;
+        if (p.z < -0.25) {
+          p.z = -0.25;
+          p.vz = Math.abs(p.vz) * 0.52;
+        }
+      }
+
+      // Rocket Smoke & Flame Trail!
+      if (p.kind === 'rocket') {
+        p.trailTick = (p.trailTick || 0) - dt;
+        if (p.trailTick <= 0) {
+          p.trailTick = 0.032;
+          particles.push({
+            x: p.x, y: p.y, z: (Math.random() - 0.5) * 0.12,
+            vx: (Math.random() - 0.5) * 0.8, vy: (Math.random() - 0.5) * 0.8, vz: 0.4,
+            color: Math.random() < 0.5 ? '#f97316' : '#e2e8f0',
+            size: 7 + Math.random() * 5, life: 0.28, maxLife: 0.28,
+          });
+        }
+      }
+
+      // BFG-Nova flying plasma lightning tethers (with Line-of-Sight check!)
       if (p.fromPlayer && p.bfgZap) {
         p.zapTick -= dt;
         if (p.zapTick <= 0) {
           p.zapTick = 0.16;
-          for (const e of enemies) {
-            if (!e.cheered && e.layer === layerIndex && Math.hypot(e.x - p.x, e.y - p.y) < 4.5) {
+          for (const e of enemies.slice()) {
+            if (!e.cheered && e.layer === layerIndex && Math.hypot(e.x - p.x, e.y - p.y) < 4.5 && hasLineOfSight(p.x, p.y, e.x, e.y, layerIndex)) {
+              spawnBeam(p.x, p.y, e.x, e.y, '#22c55e', '#fef08a', 6, 0.18);
               spawnParticles(e.x, e.y, ['#4ade80', '#fef08a', '#ffffff'], 8);
               hitEnemy(e, { damage: 34, kind: 'bfg_arc', vx: 0, vy: 0, knockback: 0.2, word: '⚡ BFG ARC!', isSplash: true });
             }
@@ -1404,110 +1545,116 @@
 
       if (p.life <= 0) {
         if (p.explodeOnExpire) {
-          detonateExplosion(p.x, p.y, p.splash || 2.2, p.splashDamage || 44, 'cluster');
+          detonateExplosion(p.x, p.y, p.splash || 2.2, p.splashDamage || 44, 'cluster', null);
         }
         projectiles.splice(i, 1);
         continue;
       }
 
-      if (isWall(nx, ny)) {
-        if (p.bouncesLeft > 0) {
-          if (isWall(nx, p.y)) p.vx = -p.vx * 1.08;
-          if (isWall(p.x, ny)) p.vy = -p.vy * 1.08;
-          p.bouncesLeft--;
-          p.bouncesDone++;
-          if (p.kind === 'saw') p.damage += 14;
-          audio.playChickenBounce(p.bouncesDone);
-          spawnParticles(p.x, p.y, ['#22d3ee', '#facc15', '#ffffff'], 10);
-          if (p.kind === 'saw') spawnFloatText(p.x, p.y, `RICOCHET x${p.bouncesDone}!`, '#22d3ee');
-        } else {
-          if (p.splash > 0) {
-            detonateExplosion(p.x, p.y, p.splash, p.splashDamage || p.damage, p.kind);
-            if (p.clusters > 0) spawnClusterBomblets(p.x, p.y, p.clusters);
+      // Sub-step fast projectile motion so high-speed shots never tunnel walls or skip bots!
+      const pDist = Math.hypot(p.vx * dt, p.vy * dt);
+      const pSteps = Math.max(1, Math.ceil(pDist / 0.28));
+      const subDt = dt / pSteps;
+      let removed = false;
+
+      for (let ps = 0; ps < pSteps; ps++) {
+        const nx = p.x + p.vx * subDt;
+        const ny = p.y + p.vy * subDt;
+
+        if (isWall(nx, ny)) {
+          if (p.bouncesLeft > 0) {
+            if (isWall(nx, p.y)) p.vx = -p.vx * 1.08;
+            if (isWall(p.x, ny)) p.vy = -p.vy * 1.08;
+            p.bouncesLeft--;
+            p.bouncesDone++;
+            if (p.kind === 'saw') p.damage += 14;
+            audio.playChickenBounce(p.bouncesDone);
+            spawnParticles(p.x, p.y, ['#22d3ee', '#facc15', '#ffffff'], 10);
+            if (p.kind === 'saw') spawnFloatText(p.x, p.y, `RICOCHET x${p.bouncesDone}!`, '#22d3ee');
           } else {
-            spawnParticles(p.x, p.y, ['#ffffff', '#facc15', '#38bdf8'], 7);
-          }
-          projectiles.splice(i, 1);
-        }
-        continue;
-      }
-
-      p.x = nx;
-      p.y = ny;
-
-      if (p.fromPlayer) {
-        let consumed = false;
-        for (const b of (L.barrels || [])) {
-          if (!b.exploded && Math.hypot(b.x - p.x, b.y - p.y) < 0.75) {
-            explodeBarrel(b, 0, false);
-            if (!p.pierce) consumed = true;
-            break;
-          }
-        }
-        if (!consumed) {
-          for (const pn of (L.pinatas || [])) {
-            if (!pn.smashed && Math.hypot(pn.x - p.x, pn.y - p.y) < 0.75) {
-              hitPinata(pn, p.damage >= 50 ? 2 : 1);
-              if (!p.pierce) consumed = true;
-              break;
-            }
-          }
-        }
-        if (!consumed) {
-          for (const dk of (L.secrets || [])) {
-            if (!dk.collected && Math.hypot(dk.x - p.x, dk.y - p.y) < 0.7) {
-              collectSecret(dk);
-              consumed = true;
-              break;
-            }
-          }
-        }
-        if (consumed) {
-          if (p.splash > 0) {
-            detonateExplosion(p.x, p.y, p.splash, p.splashDamage || p.damage, p.kind);
-            if (p.clusters > 0) spawnClusterBomblets(p.x, p.y, p.clusters);
-          }
-          projectiles.splice(i, 1);
-          continue;
-        }
-
-        for (const e of enemies) {
-          if (e.cheered || e.layer !== layerIndex) continue;
-          if (p.hitIds && p.hitIds.has(e)) continue;
-          const hitRad = e.isBoss ? 1.0 : (p.kind === 'bfg' ? 1.1 : 0.68);
-          if (Math.hypot(e.x - p.x, e.y - p.y) < hitRad) {
-            if (p.hitIds) {
-              p.hitIds.add(e);
-              if (p.hitIds.size === 2) {
-                pushSkillshot('⚡ RAILGUN COLLATERAL! +200', 200, 'crit');
-              }
-            }
             if (p.splash > 0) {
-              detonateExplosion(p.x, p.y, p.splash, p.splashDamage || p.damage, p.kind);
+              detonateExplosion(p.x, p.y, p.splash, p.splashDamage || p.damage, p.parriedMortar ? 'mortar_parry' : p.kind, null);
               if (p.clusters > 0) spawnClusterBomblets(p.x, p.y, p.clusters);
+            } else {
+              spawnParticles(p.x, p.y, ['#ffffff', '#facc15', '#38bdf8'], 7);
+            }
+            removed = true;
+          }
+          break;
+        }
+
+        p.x = nx;
+        p.y = ny;
+
+        if (p.fromPlayer) {
+          let consumed = false;
+          for (const b of (L.barrels || [])) {
+            if (!b.exploded && Math.hypot(b.x - p.x, b.y - p.y) < 0.75) {
+              explodeBarrel(b, 0, false);
               consumed = true;
               break;
-            } else {
-              hitEnemy(e, p);
-              if (!p.pierce) {
+            }
+          }
+          if (!consumed) {
+            for (const pn of (L.pinatas || [])) {
+              if (!pn.smashed && Math.hypot(pn.x - p.x, pn.y - p.y) < 0.75) {
+                hitPinata(pn, p.damage >= 50 ? 2 : 1);
                 consumed = true;
                 break;
               }
             }
           }
-        }
-        if (consumed) projectiles.splice(i, 1);
-      } else {
-        if (Math.hypot(player.x - p.x, player.y - p.y) < 0.46) {
-          if (player.jumpZ > 0.46) continue;
-          projectiles.splice(i, 1);
-          bonkPlayer();
+          if (!consumed) {
+            for (const dk of (L.secrets || [])) {
+              if (!dk.collected && Math.hypot(dk.x - p.x, dk.y - p.y) < 0.7) {
+                collectSecret(dk);
+                consumed = true;
+                break;
+              }
+            }
+          }
+          if (consumed) {
+            if (p.splash > 0) {
+              detonateExplosion(p.x, p.y, p.splash, p.splashDamage || p.damage, p.parriedMortar ? 'mortar_parry' : p.kind, null);
+              if (p.clusters > 0) spawnClusterBomblets(p.x, p.y, p.clusters);
+            }
+            removed = true;
+            break;
+          }
+
+          for (const e of enemies.slice()) {
+            if (e.cheered || e.layer !== layerIndex) continue;
+            const hitRad = e.isBoss ? 1.0 : (p.kind === 'bfg' ? 1.1 : 0.68);
+            if (Math.hypot(e.x - p.x, e.y - p.y) < hitRad) {
+              // FIXED: Always apply full crit-eligible direct-hit damage FIRST, then splash around directTarget!
+              hitEnemy(e, p);
+              if (p.splash > 0) {
+                detonateExplosion(p.x, p.y, p.splash, p.splashDamage || p.damage, p.parriedMortar ? 'mortar_parry' : p.kind, e);
+                if (p.clusters > 0) spawnClusterBomblets(p.x, p.y, p.clusters);
+              }
+              consumed = true;
+              break;
+            }
+          }
+          if (consumed) {
+            removed = true;
+            break;
+          }
+        } else {
+          if (Math.hypot(player.x - p.x, player.y - p.y) < (p.kind === 'mortar' ? 0.56 : 0.46)) {
+            if (player.jumpZ > 0.46) continue;
+            bonkPlayer(p.originX ?? p.x, p.originY ?? p.y);
+            removed = true;
+            break;
+          }
         }
       }
+
+      if (removed) projectiles.splice(i, 1);
     }
 
     // Update Armored Bots & Action Beasts on CURRENT Layer!
-    for (const e of enemies) {
+    for (const e of enemies.slice()) {
       if (e.layer !== layerIndex) continue;
 
       if (e.cheered) {
@@ -1523,7 +1670,6 @@
       if (e.leapAir > 0) e.leapAir = Math.max(0, e.leapAir - dt * 2.0);
       if (e.sneezeCooldown > 0) e.sneezeCooldown = Math.max(0, e.sneezeCooldown - dt);
 
-      // Flying Yeet Physics (Wall Bonks + Barrel Strikes!)
       if (e.yeetTimer > 0) {
         e.yeetTimer -= dt;
         const yx = e.x + e.yeetVx * dt;
@@ -1596,16 +1742,14 @@
           if (e.sneezeWindup <= 0) {
             audio.playCritterSneeze();
             player.camShake = Math.max(player.camShake, 0.75);
+            spawnShockwave(e.x, e.y, 1.9, '#22c55e', 0.35);
             spawnParticles(e.x, e.y, ['#22c55e', '#facc15', '#ef4444', '#ffffff'], 42);
             spawnFloatText(e.x, e.y, '💥 TNT KABOOM!!', '#4ade80');
-            if (dist < 3.0 && hasLineOfSight(e.x, e.y, player.x, player.y, layerIndex)) {
-              bonkPlayer();
-            }
-            // Friendly-Fire Chaos: Blast-Creeper damages nearby bots & sets off Blast Barrels!
+            if (dist < 3.0 && hasLineOfSight(e.x, e.y, player.x, player.y, layerIndex)) bonkPlayer(e.x, e.y);
             let friendlyHits = 0;
-            for (const other of enemies) {
+            for (const other of enemies.slice()) {
               if (other === e || other.cheered || other.layer !== layerIndex) continue;
-              if (Math.hypot(other.x - e.x, other.y - e.y) < 3.6) {
+              if (Math.hypot(other.x - e.x, other.y - e.y) < 3.6 && hasLineOfSight(e.x, e.y, other.x, other.y, layerIndex)) {
                 friendlyHits++;
                 const ang = Math.atan2(other.y - e.y, other.x - e.x);
                 hitEnemy(other, {
@@ -1645,15 +1789,17 @@
         const angToPlayer = Math.atan2(dyE, dxE) + Math.sin(time * 6 + e.bobOffset) * 0.55;
         vx = Math.cos(angToPlayer) * e.speed;
         vy = Math.sin(angToPlayer) * e.speed;
-      } else if (e.kind === 'spider' || e.kind === 'wolf') {
+      } else if (e.kind === 'spider' || e.kind === 'wolf' || e.kind === 'shark') {
+        // Distinct Cyber Shark Lunge + Spider/Wolf Pounce!
         e.leapTimer -= dt;
-        if (e.leapTimer <= 0 && dist < 6.0 && dist > 1.4 && canSee) {
-          e.leapTimer = 2.1 + Math.random() * 1.1;
+        if (e.leapTimer <= 0 && dist < 5.8 && dist > 1.4 && canSee) {
+          e.leapTimer = 2.2 + Math.random() * 1.1;
           e.leapAir = 1.0;
-          audio.playCritterAggro(e.kind);
-          spawnFloatText(e.x, e.y, e.kind === 'spider' ? 'LUNGE! 🕷️' : 'POUNCE! 🐺', '#f97316');
+          if (e.isCritter) audio.playCritterAggro(e.kind);
+          else audio.playDash();
+          spawnFloatText(e.x, e.y, e.kind === 'shark' ? 'SHARK LUNGE! 🦈' : (e.kind === 'spider' ? 'LUNGE! 🕷️' : 'POUNCE! 🐺'), '#38bdf8');
         }
-        const burst = e.leapAir > 0 ? 1.7 : 1.0;
+        const burst = e.leapAir > 0 ? 1.8 : 1.0;
         if (dist > 0.95) { vx = (dxE / dist) * e.speed * burst; vy = (dyE / dist) * e.speed * burst; }
       } else if (dist > (e.isBoss ? 2.4 : 1.0)) {
         vx = (dxE / dist) * e.speed;
@@ -1679,29 +1825,39 @@
 
       const canContactBonk = e.dizzyTimer <= 0 && (!e.isCritter || e.critterAggro) && e.kind !== 'creeper';
       if (canContactBonk && dist < (e.isBoss ? 1.1 : 0.74)) {
-        bonkPlayer();
+        bonkPlayer(e.x, e.y);
       }
 
+      // Telegraphed Ranged Attacks + Zapper Dual-Burst + Cannon-Bot Mortars + Boss Phase 3 Barrage!
       if (e.shoots && canSee && e.dizzyTimer <= 0 && (!e.isCritter || e.critterAggro)) {
-        e.shootTimer -= dt;
-        if (e.shootTimer <= 0) {
-          e.shootTimer = e.isBoss ? (e.bossPhase >= 2 ? 1.35 : 1.7) : (e.kind === 'llama' ? 2.0 : 2.3);
-          const baseAng = Math.atan2(dyE, dxE);
-          const shots = e.isBoss && e.bossPhase >= 2 ? [-0.26, 0, 0.26] : (e.isBoss && e.bossPhase === 3 ? [-0.35, -0.12, 0.12, 0.35] : [0]);
-          if (e.kind === 'llama') audio.playCritterAggro('llama');
-          shots.forEach((off) => {
-            const ang = baseAng + off;
-            projectiles.push({
-              fromPlayer: false,
-              kind: e.kind === 'llama' ? 'spit' : 'enemy',
-              x: e.x + Math.cos(ang) * 0.5,
-              y: e.y + Math.sin(ang) * 0.5,
-              vx: Math.cos(ang) * (e.isBoss ? 5.2 : 4.5),
-              vy: Math.sin(ang) * (e.isBoss ? 5.2 : 4.5),
-              life: 3.4,
-            });
-          });
+        if (e.burstLeft > 0) {
+          e.burstTick -= dt;
+          if (e.burstTick <= 0) {
+            e.burstLeft--;
+            e.burstTick = 0.14;
+            fireEnemyVolley(e, dxE, dyE);
+          }
+        } else if (e.chargeTimer > 0) {
+          e.chargeTimer -= dt;
+          if (e.chargeTimer <= 0) {
+            fireEnemyVolley(e, dxE, dyE);
+            if (e.kind === 'zapper') {
+              e.burstLeft = 1;
+              e.burstTick = 0.14;
+            }
+            e.shootTimer = e.isBoss
+              ? (e.bossPhase >= 3 ? 1.05 : (e.bossPhase === 2 ? 1.35 : 1.7))
+              : (e.kind === 'llama' ? 2.0 : (e.kind === 'cannonbot' ? 2.4 : 2.1));
+          }
+        } else {
+          e.shootTimer -= dt;
+          if (e.shootTimer <= 0) {
+            e.chargeTimer = 0.38; // Bright charging glint before firing!
+          }
         }
+      } else {
+        e.chargeTimer = 0;
+        e.burstLeft = 0;
       }
     }
 
@@ -1715,6 +1871,21 @@
       if (pt.life <= 0) particles.splice(i, 1);
     }
 
+    for (let i = beams.length - 1; i >= 0; i--) {
+      beams[i].life -= dt;
+      if (beams[i].life <= 0) beams.splice(i, 1);
+    }
+
+    for (let i = shockwaves.length - 1; i >= 0; i--) {
+      shockwaves[i].life -= dt;
+      if (shockwaves[i].life <= 0) shockwaves.splice(i, 1);
+    }
+
+    for (let i = damageArcs.length - 1; i >= 0; i--) {
+      damageArcs[i].life -= dt;
+      if (damageArcs[i].life <= 0) damageArcs.splice(i, 1);
+    }
+
     for (let i = floatTexts.length - 1; i >= 0; i--) {
       const ft = floatTexts[i];
       ft.life -= dt;
@@ -1725,10 +1896,14 @@
     updateCompass();
   }
 
-  function bonkPlayer() {
+  function bonkPlayer(srcX = null, srcY = null) {
     if (player.invuln > 0) return;
     player.invuln = 1.4;
     player.bonkShake = 1.0;
+
+    if (srcX !== null && srcY !== null) {
+      damageArcs.push({ x: srcX, y: srcY, life: 0.9, maxLife: 0.9 });
+    }
 
     if (player.shield > 0) {
       player.shield--;
@@ -1805,7 +1980,6 @@
     const wrapX = (base) => ((base - shift) % wrapW + wrapW) % wrapW - wrapW * 0.15;
 
     if (stageIndex === 0) {
-      // STAGE 1: Electric Cyber City Skyline + Sweeping Searchlights + Zooming Star-Jets!
       for (let i = 0; i < 4; i++) {
         const bx = wrapX(i * (wrapW / 4) + 140);
         const sway = Math.sin(time * 1.3 + i * 1.8) * 95;
@@ -1815,7 +1989,6 @@
         ctx.lineTo(bx + sway + 46, 0); ctx.lineTo(bx + 12, horizonY);
         ctx.closePath(); ctx.fill();
       }
-      // Futuristic Cyber Skyline Towers
       for (let i = 0; i < 16; i++) {
         const tx = wrapX(i * (wrapW / 16));
         const th = 42 + ((i * 37) % 86);
@@ -1826,7 +1999,6 @@
         ctx.fillRect(tx + 8, horizonY - th + 10, tw - 16, 6);
         if (th > 75) ctx.fillRect(tx + 8, horizonY - th + 24, tw - 16, 5);
       }
-      // Zooming Cartoon Fighter Jets streaking across the sky!
       for (let i = 0; i < 3; i++) {
         const jx = wrapX(i * 620 + time * (130 + i * 25));
         const jy = 56 + i * 40 + Math.sin(time * 3 + i) * 10;
@@ -1836,19 +2008,16 @@
         ctx.beginPath(); ctx.moveTo(jx + 20, jy); ctx.lineTo(jx - 14, jy - 10); ctx.lineTo(jx - 8, jy + 8); ctx.closePath(); ctx.fill(); ctx.stroke();
       }
     } else if (stageIndex === 1) {
-      // STAGE 2: Fiery Volcano Fortress Sky + Giant Smoking Volcano + Rising Lava Embers!
       const sunX = wrapX(wrapW * 0.25);
       ctx.fillStyle = '#fde047';
       ctx.beginPath(); ctx.arc(sunX, horizonY - 46, 58, 0, Math.PI * 2); ctx.fill();
 
-      // Giant Smoking Cartoon Volcano Peak!
       const vx = wrapX(wrapW * 0.56);
       ctx.fillStyle = '#292524'; ctx.strokeStyle = '#020617'; ctx.lineWidth = 4;
       ctx.beginPath();
       ctx.moveTo(vx - 150, horizonY); ctx.lineTo(vx - 36, horizonY - 128);
       ctx.lineTo(vx + 36, horizonY - 128); ctx.lineTo(vx + 150, horizonY);
       ctx.closePath(); ctx.fill(); ctx.stroke();
-      // Glowing molten lava rim + plume!
       ctx.fillStyle = '#f97316';
       ctx.beginPath(); ctx.ellipse(vx, horizonY - 128, 36, 10, 0, 0, Math.PI * 2); ctx.fill();
       for (let s = 0; s < 5; s++) {
@@ -1857,7 +2026,6 @@
         ctx.fillStyle = 'rgba(251, 146, 60, 0.45)';
         ctx.beginPath(); ctx.arc(sx, sy, 14 + s * 3, 0, Math.PI * 2); ctx.fill();
       }
-      // Jagged volcanic ridges
       ctx.fillStyle = '#44403c';
       ctx.beginPath(); ctx.moveTo(0, horizonY);
       for (let x = 0; x <= W + 40; x += 36) {
@@ -1866,7 +2034,6 @@
       }
       ctx.lineTo(W, horizonY); ctx.closePath(); ctx.fill();
     } else {
-      // STAGE 3: Galactic Mecha Dome Starfield + Ringed Planet + Patrolling Star Cruisers!
       for (let i = 0; i < 52; i++) {
         const sx = wrapX(i * 83);
         const sy = 14 + ((i * 47) % Math.max(40, horizonY - 30));
@@ -1880,7 +2047,6 @@
       ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 6;
       ctx.beginPath(); ctx.ellipse(p1x, 86, 68, 14, -0.22, 0, Math.PI * 2); ctx.stroke();
 
-      // Zipping Laser Cruiser UFOs!
       for (let u = 0; u < 2; u++) {
         const ufoX = wrapX(time * (110 + u * 35) + u * 480);
         const ufoY = 92 + u * 44 + Math.sin(time * 4 + u) * 12;
@@ -1895,7 +2061,6 @@
       }
     }
 
-    // Perspective Grid Floor locked to WALL_SCALE & 100° FOV!
     const bandH = 5;
     const dirX = Math.cos(player.angle);
     const dirY = Math.sin(player.angle);
@@ -1929,6 +2094,15 @@
           ctx.fillStyle = L.floorB;
           ctx.fillRect(c * cellW, sy, cellW + 1, bandH + 1);
         }
+        // Subtle neon tech grid nodes on arena floor!
+        if (rowDist < 13 && ((gx * 5 + gy * 11) & 7) === 0) {
+          const fracX = fx - gx;
+          const fracY = fy - gy;
+          if (fracX > 0.44 && fracX < 0.56 && fracY > 0.44 && fracY < 0.56) {
+            ctx.fillStyle = stageIndex === 0 ? '#38bdf8' : stageIndex === 1 ? '#f97316' : '#a855f7';
+            ctx.fillRect(c * cellW + 2, sy, Math.max(4, cellW * 0.36), bandH);
+          }
+        }
         fx += stepX;
         fy += stepY;
       }
@@ -1937,6 +2111,108 @@
     if (layerIndex === 0) {
       ctx.fillStyle = 'rgba(2, 6, 23, 0.55)';
       ctx.fillRect(0, horizonY - 1, W, 2);
+    }
+  }
+
+  // Project and draw jagged 3D Electric Lightning Beams with per-segment wall occlusion!
+  function renderBeams(horizonY, dirX, dirY, planeX, planeY, invDet, zBuffer) {
+    if (!beams.length) return;
+    const nearZ = 0.22;
+    for (const bm of beams) {
+      let ax = invDet * (dirY * (bm.x1 - player.x) - dirX * (bm.y1 - player.y));
+      let ay = invDet * (-planeY * (bm.x1 - player.x) + planeX * (bm.y1 - player.y));
+      let bx = invDet * (dirY * (bm.x2 - player.x) - dirX * (bm.y2 - player.y));
+      let by = invDet * (-planeY * (bm.x2 - player.x) + planeX * (bm.y2 - player.y));
+
+      if (ay < nearZ && by < nearZ) continue;
+      if (ay < nearZ) {
+        const t = (nearZ - ay) / (by - ay);
+        ax += (bx - ax) * t;
+        ay = nearZ;
+      } else if (by < nearZ) {
+        const t = (nearZ - by) / (ay - by);
+        bx += (ax - bx) * t;
+        by = nearZ;
+      }
+
+      const sx1 = (W / 2) * (1 + ax / ay);
+      const sy1 = horizonY + (ay < 0.7 ? 26 * (1 - ay / 0.7) : 0);
+      const sx2 = (W / 2) * (1 + bx / by);
+      const sy2 = horizonY;
+
+      const alpha = Math.max(0, bm.life / bm.maxLife);
+      const segs = 7;
+      const pts = [];
+      for (let k = 0; k <= segs; k++) {
+        const t = k / segs;
+        const jit = (k === 0 || k === segs) ? 0 : (Math.random() - 0.5) * 18;
+        pts.push([sx1 + (sx2 - sx1) * t, sy1 + (sy2 - sy1) * t + jit, t]);
+      }
+
+      // Collect segments whose perspective-correct midpoint lies in front of zBuffer walls
+      const visibleSegs = [];
+      for (let k = 0; k < segs; k++) {
+        const [xA, yA, tA] = pts[k];
+        const [xB, yB, tB] = pts[k + 1];
+        const midX = (xA + xB) * 0.5;
+        const midT = (tA + tB) * 0.5;
+        const segZ = 1 / ((1 - midT) / ay + midT / by);
+        const rIdx = Math.max(0, Math.min(NUM_RAYS - 1, Math.floor(midX / STRIP_W)));
+        if (segZ > zBuffer[rIdx] + 0.14) continue;
+        visibleSegs.push([xA, yA, xB, yB]);
+      }
+      if (!visibleSegs.length) continue;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      // Outer neon glow beam
+      ctx.strokeStyle = bm.color;
+      ctx.lineWidth = bm.width * 2.1 * alpha;
+      ctx.beginPath();
+      for (const [xA, yA, xB, yB] of visibleSegs) {
+        ctx.moveTo(xA, yA);
+        ctx.lineTo(xB, yB);
+      }
+      ctx.stroke();
+
+      // Crisp bright inner plasma core
+      ctx.strokeStyle = bm.coreColor;
+      ctx.lineWidth = Math.max(2, bm.width * 0.75 * alpha);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // Directional Red Hit-Arcs around Crosshair (immediately shows direction of attacker!)
+  function renderDamageArcs() {
+    if (!damageArcs.length) return;
+    const cx = W / 2;
+    const cy = H / 2;
+    const arcR = 64;
+    for (const da of damageArcs) {
+      let rel = Math.atan2(da.y - player.y, da.x - player.x) - player.angle;
+      while (rel > Math.PI) rel -= Math.PI * 2;
+      while (rel < -Math.PI) rel += Math.PI * 2;
+      // Map forward (0) to top of crosshair (-PI/2), right (+PI/2) to right (0), behind (PI) to bottom (+PI/2)
+      const screenAng = rel - Math.PI / 2;
+      const alpha = Math.max(0, da.life / da.maxLife);
+      ctx.save();
+      ctx.globalAlpha = alpha * 0.92;
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 10;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(cx, cy, arcR, screenAng - 0.42, screenAng + 0.42);
+      ctx.stroke();
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(cx, cy, arcR, screenAng - 0.3, screenAng + 0.3);
+      ctx.stroke();
+      ctx.restore();
     }
   }
 
@@ -2042,7 +2318,8 @@
         sprites.push({ type: e.isCritter ? 'critter' : 'enemy', data: e, x: e.x, y: e.y, scale: sc });
       }
     }
-    for (const p of projectiles) sprites.push({ type: 'proj', data: p, x: p.x, y: p.y, scale: p.kind === 'bfg' ? 1.25 : 0.86 });
+    for (const sw of shockwaves) sprites.push({ type: 'shockwave', data: sw, x: sw.x, y: sw.y, scale: sw.scale });
+    for (const p of projectiles) sprites.push({ type: 'proj', data: p, x: p.x, y: p.y, scale: p.kind === 'bfg' ? 1.25 : (p.kind === 'mortar' ? 1.1 : 0.86) });
     for (const pt of particles) sprites.push({ type: 'particle', data: pt, x: pt.x, y: pt.y, scale: 0.42 });
     for (const ft of floatTexts) sprites.push({ type: 'text', data: ft, x: ft.x, y: ft.y, scale: 1.0 });
 
@@ -2061,9 +2338,13 @@
 
       const screenX = (W / 2) * (1 + transformX / transformY);
       const spriteSize = (WALL_SCALE / transformY) * s.scale;
-      if (screenX + spriteSize < 0 || screenX - spriteSize > W) continue;
+      let halfSpan = Math.max(STRIP_W * 2, spriteSize * 0.6);
+      if (s.type === 'shockwave') {
+        const swProg = 1 - Math.max(0, s.data.life / s.data.maxLife);
+        halfSpan = Math.max(STRIP_W * 2, spriteSize * (0.45 + swProg * 1.55));
+      }
+      if (screenX + halfSpan < 0 || screenX - halfSpan > W) continue;
 
-      const halfSpan = Math.max(STRIP_W * 2, spriteSize * 0.58);
       const startRay = Math.max(0, Math.floor((screenX - halfSpan) / STRIP_W));
       const endRay = Math.min(NUM_RAYS - 1, Math.ceil((screenX + halfSpan) / STRIP_W));
       if (startRay > endRay) continue;
@@ -2092,8 +2373,11 @@
         window.CartoonArt.drawCartoonEnemy(ctx, screenX, screenY + spriteSize * 0.08, spriteSize, s.data, time);
       } else if (s.type === 'prop') {
         window.CartoonArt.drawCartoonProp(ctx, screenX, screenY + spriteSize * 0.08, spriteSize, s.data, time);
+      } else if (s.type === 'shockwave') {
+        window.CartoonArt.drawShockwave(ctx, screenX, horizonY, spriteSize, s.data);
       } else if (s.type === 'proj') {
-        window.CartoonArt.drawProjectile(ctx, screenX, horizonY, spriteSize, s.data, time);
+        const projZOff = (s.data.z || 0) * (WALL_SCALE * 0.32) / perpDist;
+        window.CartoonArt.drawProjectile(ctx, screenX, horizonY - projZOff, spriteSize, s.data, time);
       } else if (s.type === 'particle') {
         const pt = s.data;
         ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
@@ -2119,7 +2403,10 @@
       ctx.restore();
     }
 
-    // Dynamic Action Atmosphere (Cyber Energy Sparks / Volcano Embers / Starlight!)
+    // Draw 3D Electric Lightning Beams (Shock-Railgun & BFG-Nova Tethers!)
+    renderBeams(horizonY, dirX, dirY, planeX, planeY, invDet, zBuffer);
+
+    // Dynamic Action Atmosphere
     for (let i = 0; i < 12; i++) {
       const ax = ((i * 173 + time * (26 + (i % 3) * 12) - player.angle * 180) % W + W) % W;
       const ay = ((H - ((time * (22 + (i % 4) * 9) + i * 71) % H)) + H) % H;
@@ -2129,16 +2416,19 @@
       ctx.beginPath(); ctx.arc(ax, ay, 2.5 + (i % 3), 0, Math.PI * 2); ctx.fill();
     }
 
-    // First-Person Action Blaster Viewmodel + Rocket-Boot Power Kick!
+    // Directional Crimson Hit-Arcs around Crosshair!
     if (mode === 'playing') {
+      renderDamageArcs();
       const wp = WEAPONS[currentWeaponIdx];
-      window.CartoonArt.drawWeaponViewmodel(ctx, W, H, wp.id, weaponRecoil, player.walkBob, time, muzzleFlash, player.turboTimer > 0);
+      window.CartoonArt.drawWeaponViewmodel(
+        ctx, W, H, wp.id, weaponRecoil, player.walkBob, time, muzzleFlash,
+        player.turboTimer > 0, equipAnim, minigunHeat
+      );
       if (kickAnim > 0) {
         window.CartoonArt.drawSpringKick(ctx, W, H, kickAnim);
       }
     }
 
-    // Turbo Dash cyan speed-edge flash!
     if (player.dashFlash > 0) {
       ctx.strokeStyle = `rgba(56, 189, 248, ${player.dashFlash * 0.65})`;
       ctx.lineWidth = 18;
@@ -2153,7 +2443,7 @@
     }
 
     if (player.bonkShake > 0) {
-      ctx.fillStyle = `rgba(239, 68, 68, ${player.bonkShake * 0.28})`;
+      ctx.fillStyle = `rgba(239, 68, 68, ${player.bonkShake * 0.24})`;
       ctx.fillRect(0, 0, W, H);
     }
 
@@ -2252,7 +2542,7 @@
     }
     if (e.code === 'KeyH') {
       const hint = !portal.unlocked
-        ? 'Swap through all 8 blasters (1–8)! Rocket-Kick (Right-Click/X) bots into Blast Barrels or climb 🔼 Sky Stairs!'
+        ? 'Swap all 8 blasters (1–8)! Watch for enemy charge glints to Right-Click/X PARRY bolts & mortars back!'
         : 'All bots scrapped! Follow your Compass to the glowing Warp Exit Portal!';
       showMascot(hint, 5.5);
     }
@@ -2292,9 +2582,12 @@
     });
   }
 
-  window.addEventListener('mouseup', () => {
-    mouseDown = false;
-    draggingLook = false;
+  // FIXED: Guard mouseup with e.button === 0 so Right-Click Kick/Parry never cancels Left-Click auto-fire!
+  window.addEventListener('mouseup', (e) => {
+    if (e.button === 0) {
+      mouseDown = false;
+      draggingLook = false;
+    }
   });
 
   window.addEventListener('mousemove', (e) => {
@@ -2397,7 +2690,7 @@
   document.getElementById('btn-hint').addEventListener('click', () => {
     if (mode !== 'playing') return;
     const hint = !portal.unlocked
-      ? 'Swap through all 8 blasters (1–8)! Rocket-Kick (Right-Click/X) bots into Blast Barrels or climb 🔼 Sky Stairs!'
+      ? 'Swap all 8 blasters (1–8)! Watch for enemy charge glints to Right-Click/X PARRY bolts & mortars back!'
       : 'All bots scrapped! Follow your Compass to the glowing Warp Exit Portal!';
     showMascot(hint, 5.5);
   });

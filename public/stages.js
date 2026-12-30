@@ -143,7 +143,7 @@ const STAGES = [
     clearTitle: 'CYBER ARENA CLEARED!',
     clearDesc: 'Every rogue Cyber-Bot and Battle Beast across both decks has been blasted into sparks!',
     startPos: { x: 3.0, y: 8.5, angle: 0.0 },
-    giftBox: { layer: 0, x: 7.5, y: 8.5 },
+    giftBox: { layer: 0, x: 12.5, y: 13.0 },
     portal: { layer: 0, x: 19.4, y: 8.5 },
     reinforcements: [
       { layer: 0, kind: 'trooper', name: 'Drop Trooper A', x: 12.0, y: 4.5, hp: 75, color: '#38bdf8', speed: 1.75, shoots: false },
@@ -183,7 +183,7 @@ const STAGES = [
           { kind: 'warp_pad', label: '🌀 FLANK WARP!', x: 4.8, y: 15.2, targetLayer: 0, targetX: 18.6, targetY: 2.2, targetAngle: Math.PI },
         ],
         jumpPads: [
-          { x: 10.2, y: 8.5, vx: 11.5, vy: 0 },
+          { x: 10.2, y: 8.5, vx: 5.5, vy: -10.5 },
           { x: 15.2, y: 6.2, vx: 0, vy: 11.0 },
         ],
         powerups: [
@@ -308,7 +308,7 @@ const STAGES = [
     clearTitle: 'VOLCANO FORTRESS CONQUERED!',
     clearDesc: 'The basalt arena and Iron Sky Fort are cleared! Next stop: Galactic Mecha Dome!',
     startPos: { x: 2.8, y: 8.5, angle: 0.0 },
-    giftBox: { layer: 0, x: 7.2, y: 8.5 },
+    giftBox: { layer: 0, x: 12.8, y: 11.2 },
     portal: { layer: 0, x: 19.4, y: 8.5 },
     reinforcements: [
       { layer: 0, kind: 'cannonbot', name: 'Drop Cannon-Bot', x: 14.5, y: 5.0, hp: 115, color: '#ef4444', speed: 1.5, shoots: true },
@@ -472,8 +472,14 @@ const STAGES = [
     clearTitle: 'GALACTIC MECHA DOME VICTORY!',
     clearDesc: 'Overlord Mega-Bot is short-circuited and the Mecha Dome belongs to you!',
     startPos: { x: 2.8, y: 8.5, angle: 0.0 },
-    giftBox: { layer: 0, x: 7.2, y: 8.5 },
+    giftBox: { layer: 0, x: 12.5, y: 8.5 },
     portal: { layer: 0, x: 19.6, y: 8.5 },
+    reinforcements: [
+      { layer: 0, kind: 'spacemech', name: 'Drop Mech C', x: 10.5, y: 4.5, hp: 105, color: '#a855f7', speed: 1.8, shoots: true },
+      { layer: 0, kind: 'cannonbot', name: 'Star Cannon-Bot', x: 10.5, y: 12.5, hp: 115, color: '#ef4444', speed: 1.5, shoots: true },
+      { layer: 0, kind: 'spider', isCritter: true, name: 'Void Spider', x: 15.5, y: 4.5, hp: 65, speed: 2.65, aggroRange: 10.0, shoots: false },
+      { layer: 0, kind: 'creeper', isCritter: true, name: 'Nova Creeper', x: 15.5, y: 12.5, hp: 70, speed: 2.3, aggroRange: 10.0, shoots: false },
+    ],
     bossSproutSpawns: [
       { x: 13.5, y: 5.5 },
       { x: 13.5, y: 11.5 },

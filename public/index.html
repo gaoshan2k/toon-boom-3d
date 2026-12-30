@@ -19,7 +19,6 @@
           <span class="stage-pill-mini" id="stage-badge">S1 · TURBO ARENA</span>
           <span class="layer-pill-mini" id="layer-badge">L1 ARENA</span>
           <span class="obj-inline" id="objective-text">💥 KO ALL BOTS!</span>
-          <span class="puzzle-dots-inline" id="puzzle-dots"></span>
           <span class="compass-inline" id="compass-row">🧭 ⬆️</span>
         </div>
       </div>
@@ -50,13 +49,16 @@
         <div class="skillshot-feed" id="skillshot-feed"></div>
       </div>
 
-      <!-- Crisp Center Crosshair with Hit-Marker X Ticks -->
+      <!-- Crisp Center Crosshair with Hit-Marker X Ticks & Ability Ready Pips -->
       <div class="crosshair" id="crosshair" aria-hidden="true">
         <div class="ch-dot"></div>
         <div class="ch-ring"></div>
         <div class="ch-hit-x"></div>
       </div>
-      <div class="interact-prompt hidden" id="interact-prompt">Press <b>F</b> or <b>BLAST</b>!</div>
+      <div class="ability-pips" id="ability-pips" aria-hidden="true">
+        <span class="ab-pip ready" id="pip-dash" title="Shift: Turbo Dash">⚡</span>
+        <span class="ab-pip ready" id="pip-kick" title="R-Click / X: Rocket Kick &amp; Parry">🥾</span>
+      </div>
 
       <!-- Bottom-Center Action Callouts -->
       <div class="bottom-feed">

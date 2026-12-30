@@ -235,7 +235,8 @@ function drawCartoonEnemy(ctx, x, y, size, enemy, time) {
   ctx.save();
 
   const koProg = enemy.cheered ? Math.min(1, enemy.cheerFloat * 1.4) : 0;
-  ctx.translate(x, y + (enemy.cheered ? koProg * size * 0.24 : 0));
+  const leapLift = (!enemy.cheered && enemy.leapAir > 0) ? -Math.sin(enemy.leapAir * Math.PI) * size * 0.28 : 0;
+  ctx.translate(x, y + leapLift + (enemy.cheered ? koProg * size * 0.24 : 0));
 
   const bounce = Math.sin(time * 9 + enemy.bobOffset) * 0.06;
   let scaleX = 1 + bounce;
@@ -399,6 +400,27 @@ function drawCartoonEnemy(ctx, x, y, size, enemy, time) {
     ctx.stroke();
   }
 
+  // Attack Charging Telegraph Glint (signals incoming bolt for skilled Right-Click Parry / C-Hop!)
+  if (!enemy.cheered && enemy.chargeTimer > 0) {
+    const prog = Math.min(1, 1 - enemy.chargeTimer / 0.38);
+    const glintR = r * (0.35 + prog * 0.52);
+    ctx.save();
+    ctx.translate(0, eyeY);
+    ctx.rotate(time * 24);
+    ctx.fillStyle = enemy.kind === 'cannonbot' ? '#f97316' : '#fef08a';
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = Math.max(2, size * 0.03);
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const rr = i % 2 === 0 ? glintR : glintR * 0.32;
+      const a = (i * Math.PI) / 4;
+      if (i === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    }
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+
   // Crisp HP Bar for damaged bots
   if (!enemy.cheered && !enemy.isBoss && enemy.hp < enemy.maxHp) {
     const bw = r * 1.55;
@@ -525,6 +547,15 @@ function drawBlockyCritter(ctx, x, y, size, critter, time) {
     block(-r * 0.44, -r * 1.12, r * 0.88, r * 1.05, '#cbd5e1');
     block(-r * 0.42, -r * 1.5, r * 0.26, r * 0.42, '#475569');
     block(r * 0.16, -r * 1.5, r * 0.26, r * 0.42, '#475569');
+    if (!critter.cheered && critter.chargeTimer > 0) {
+      const glint = 0.55 + 0.45 * Math.sin(time * 42);
+      ctx.save();
+      ctx.fillStyle = '#fde047';
+      ctx.strokeStyle = '#a855f7';
+      ctx.lineWidth = Math.max(2, size * 0.032);
+      ctx.beginPath(); ctx.arc(0, -r * 0.52, r * (0.24 + glint * 0.2), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
     eyeY = -r * 0.84;
     eyeSep = r * 0.24;
   } else {
@@ -561,6 +592,13 @@ function drawBlockyCritter(ctx, x, y, size, critter, time) {
   ctx.moveTo(-eyeSep - eSize * 0.6, eyeY - eSize * 0.72); ctx.lineTo(-eyeSep + eSize * 0.5, eyeY - eSize * 0.34);
   ctx.moveTo(eyeSep + eSize * 0.6, eyeY - eSize * 0.72); ctx.lineTo(eyeSep - eSize * 0.5, eyeY - eSize * 0.34);
   ctx.stroke();
+
+  // Charging plasma glow on Llama before spitting!
+  if (!critter.cheered && critter.chargeTimer > 0) {
+    ctx.fillStyle = 'rgba(192, 132, 252, 0.85)';
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(2, size * 0.03);
+    ctx.beginPath(); ctx.arc(0, eyeY + r * 0.35, r * (0.28 + Math.sin(time * 30) * 0.08), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
 
   if (!critter.cheered && critter.hp < critter.maxHp) {
     const bw = r * 1.4;
@@ -894,6 +932,23 @@ function drawProjectile(ctx, x, y, size, proj, time) {
       ctx.lineTo(Math.cos(a + 0.35) * r * 1.9, Math.sin(a + 0.35) * r * 1.9);
       ctx.stroke();
     }
+  } else if (proj.kind === 'mortar') {
+    // Chunky Glowing Cannon-Bot Plasma Mortar Orb (Parryable with R-Click/X for huge counter-blast!)
+    ctx.rotate(time * 12);
+    const pulse = 1 + Math.sin(time * 22) * 0.12;
+    ctx.fillStyle = proj.parried ? 'rgba(56, 189, 248, 0.55)' : 'rgba(249, 115, 22, 0.55)';
+    ctx.beginPath(); ctx.arc(0, 0, r * 1.75 * pulse, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = proj.parried ? '#38bdf8' : '#f97316';
+    ctx.beginPath();
+    for (let i = 0; i < 12; i++) {
+      const rr = i % 2 === 0 ? r * 1.38 : r * 0.88;
+      const a = (i * Math.PI) / 6;
+      if (i === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    }
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fef08a';
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.58, 0, Math.PI * 2); ctx.fill();
   } else if (proj.kind === 'spit') {
     ctx.fillStyle = proj.parried ? '#38bdf8' : '#c084fc';
     ctx.beginPath(); ctx.arc(0, 0, r * 0.92, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -910,29 +965,52 @@ function drawProjectile(ctx, x, y, size, proj, time) {
   ctx.restore();
 }
 
-// 8 Sleek Serious-Sam-Style First-Person Comic Action Blaster Viewmodels!
-function drawWeaponViewmodel(ctx, w, h, weaponId, recoil, walkBob, time, muzzleFlash, turboActive = false) {
+// 3D Expanding Comic Explosion Shockwave Ring!
+function drawShockwave(ctx, x, y, size, sw) {
   ctx.save();
-  const bobX = Math.cos(walkBob) * 7;
-  const bobY = Math.abs(Math.sin(walkBob)) * 6;
-  const kickY = recoil * 28;
-  const baseScale = 0.44;
-  const kickScale = baseScale * (1 + recoil * 0.16);
+  ctx.translate(x, y);
+  const prog = 1 - Math.max(0, sw.life / sw.maxLife);
+  const r = size * (0.28 + prog * 1.45);
+  ctx.globalAlpha = Math.max(0, 1 - prog);
+  ctx.strokeStyle = '#020617';
+  ctx.lineWidth = Math.max(5, size * 0.14 * (1 - prog * 0.6));
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = sw.color || '#facc15';
+  ctx.lineWidth = Math.max(3, size * 0.08 * (1 - prog * 0.6));
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke();
+  // Inner comic flash burst early in explosion!
+  if (prog < 0.35) {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.55, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
 
-  ctx.translate(w * 0.76 + bobX, h - 16 + bobY + kickY);
+// 8 Bold Serious-Sam-Style First-Person Comic Action Blaster Viewmodels (0.54x Hero Scale + Swap Raise + Minigun Heat Glow!)
+function drawWeaponViewmodel(ctx, w, h, weaponId, recoil, walkBob, time, muzzleFlash, turboActive = false, equipAnim = 0, minigunHeat = 0) {
+  ctx.save();
+  const bobX = Math.cos(walkBob) * 8;
+  const bobY = Math.abs(Math.sin(walkBob)) * 7;
+  const kickY = recoil * 34;
+  const swapY = Math.pow(Math.max(0, equipAnim), 1.6) * 115;
+  const baseScale = 0.54;
+  const kickScale = baseScale * (1 + recoil * 0.18);
+
+  ctx.translate(w * 0.77 + bobX, h - 10 + bobY + kickY + swapY);
+  ctx.rotate(equipAnim * 0.18 - recoil * 0.05);
   ctx.scale(kickScale, kickScale);
 
   if (turboActive) {
-    ctx.fillStyle = `rgba(249, 115, 22, ${0.35 + Math.sin(time * 20) * 0.14})`;
-    ctx.beginPath(); ctx.arc(0, -145, 138, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = `rgba(249, 115, 22, ${0.38 + Math.sin(time * 20) * 0.14})`;
+    ctx.beginPath(); ctx.arc(0, -145, 146, 0, Math.PI * 2); ctx.fill();
   }
 
   if (muzzleFlash > 0) {
     ctx.save();
     ctx.translate(0, -225);
-    ctx.rotate(time * 26);
+    ctx.rotate(time * 28);
     const spikes = 10;
-    const outerR = (weaponId === 'bfg' ? 128 : weaponId === 'shotgun' || weaponId === 'rocket' ? 108 : 84) * muzzleFlash;
+    const outerR = (weaponId === 'bfg' ? 136 : weaponId === 'shotgun' || weaponId === 'rocket' ? 116 : 88) * muzzleFlash;
     const innerR = outerR * 0.44;
     ctx.fillStyle = weaponId === 'bfg' ? '#4ade80' : weaponId === 'plasma' || weaponId === 'railgun' ? '#38bdf8' : '#facc15';
     ctx.strokeStyle = '#020617'; ctx.lineWidth = 5;
@@ -952,7 +1030,6 @@ function drawWeaponViewmodel(ctx, w, h, weaponId, recoil, walkBob, time, muzzleF
   ctx.lineJoin = 'round';
 
   if (weaponId === 'plasma') {
-    // 1. Twin Plasma Blaster
     ctx.fillStyle = '#0284c7';
     ctx.beginPath(); ctx.roundRect(-70, -150, 140, 165, 28); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#38bdf8';
@@ -961,7 +1038,6 @@ function drawWeaponViewmodel(ctx, w, h, weaponId, recoil, walkBob, time, muzzleF
     ctx.fillStyle = '#fef08a';
     ctx.beginPath(); ctx.roundRect(-36, -110, 72, 34, 10); ctx.fill(); ctx.stroke();
   } else if (weaponId === 'shotgun') {
-    // 2. Heavy Double-Barrel Boom-Shotgun!
     ctx.fillStyle = '#334155';
     ctx.beginPath(); ctx.roundRect(-62, -236, 56, 150, 18); ctx.fill(); ctx.stroke();
     ctx.beginPath(); ctx.roundRect(6, -236, 56, 150, 18); ctx.fill(); ctx.stroke();
@@ -973,24 +1049,23 @@ function drawWeaponViewmodel(ctx, w, h, weaponId, recoil, walkBob, time, muzzleF
     ctx.fillStyle = '#facc15';
     ctx.fillRect(-74, -82, 148, 22);
   } else if (weaponId === 'rocket') {
-    // 3. Mega Rocket Launcher!
     ctx.fillStyle = '#dc2626';
     ctx.beginPath(); ctx.roundRect(-76, -196, 152, 210, 34); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#facc15';
     ctx.beginPath(); ctx.roundRect(-84, -214, 168, 36, 14); ctx.fill(); ctx.stroke();
-    // Warhead peeking out!
     ctx.fillStyle = '#ffffff';
     ctx.beginPath(); ctx.arc(0, -214, 48, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#ef4444';
     ctx.beginPath(); ctx.arc(0, -244, 18, Math.PI, 0); ctx.closePath(); ctx.fill();
   } else if (weaponId === 'minigun') {
-    // 4. Spinning 6-Barrel Gatling Minigun!
     ctx.fillStyle = '#1e293b';
     ctx.beginPath(); ctx.roundRect(-78, -130, 156, 145, 28); ctx.fill(); ctx.stroke();
-    const spinOff = (time * (recoil > 0.05 ? 36 : 6)) % 1;
+    const spinOff = (time * (recoil > 0.05 || minigunHeat > 0.15 ? 40 : 6)) % 1;
     for (let b = -2; b <= 2; b++) {
       const bx = b * 24 + Math.sin(spinOff * Math.PI * 2 + b) * 6;
-      ctx.fillStyle = b % 2 === 0 ? '#64748b' : '#94a3b8';
+      ctx.fillStyle = minigunHeat > 0.35
+        ? (b % 2 === 0 ? '#f97316' : '#facc15')
+        : (b % 2 === 0 ? '#64748b' : '#94a3b8');
       ctx.beginPath(); ctx.roundRect(bx - 10, -244, 20, 132, 8); ctx.fill(); ctx.stroke();
     }
     ctx.fillStyle = '#facc15';
@@ -998,12 +1073,11 @@ function drawWeaponViewmodel(ctx, w, h, weaponId, recoil, walkBob, time, muzzleF
     ctx.fillStyle = '#f97316';
     ctx.beginPath(); ctx.roundRect(-48, -96, 96, 46, 12); ctx.fill(); ctx.stroke();
   } else if (weaponId === 'saw') {
-    // 5. Ricochet Buzz-Disc Launcher!
     ctx.fillStyle = '#0f172a';
     ctx.beginPath(); ctx.roundRect(-76, -152, 152, 165, 30); ctx.fill(); ctx.stroke();
     ctx.save();
     ctx.translate(0, -196);
-    ctx.rotate(time * 16);
+    ctx.rotate(time * 18);
     ctx.fillStyle = '#22d3ee';
     ctx.beginPath();
     for (let i = 0; i < 16; i++) {
@@ -1017,10 +1091,8 @@ function drawWeaponViewmodel(ctx, w, h, weaponId, recoil, walkBob, time, muzzleF
     ctx.fillStyle = '#38bdf8';
     ctx.beginPath(); ctx.roundRect(-62, -110, 124, 34, 10); ctx.fill(); ctx.stroke();
   } else if (weaponId === 'railgun') {
-    // 6. Electric Piercing Shock-Railgun!
     ctx.fillStyle = '#4c1d95';
     ctx.beginPath(); ctx.roundRect(-66, -144, 132, 158, 26); ctx.fill(); ctx.stroke();
-    // Twin parallel magnetic rails with glowing lightning core between!
     ctx.fillStyle = '#94a3b8';
     ctx.beginPath(); ctx.roundRect(-58, -252, 26, 128, 10); ctx.fill(); ctx.stroke();
     ctx.beginPath(); ctx.roundRect(32, -252, 26, 128, 10); ctx.fill(); ctx.stroke();
@@ -1030,7 +1102,6 @@ function drawWeaponViewmodel(ctx, w, h, weaponId, recoil, walkBob, time, muzzleF
     ctx.stroke();
     ctx.strokeStyle = '#020617'; ctx.lineWidth = 6;
   } else if (weaponId === 'cluster') {
-    // 7. Cluster Bomb Rotary Lobber!
     ctx.fillStyle = '#ea580c';
     ctx.beginPath(); ctx.roundRect(-78, -162, 156, 175, 34); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#1e293b';
@@ -1042,7 +1113,6 @@ function drawWeaponViewmodel(ctx, w, h, weaponId, recoil, walkBob, time, muzzleF
     ctx.font = '40px sans-serif'; ctx.textAlign = 'center';
     ctx.fillText('💣', 0, -76);
   } else {
-    // 8. SUPER BFG-NOVA CANNON!
     ctx.fillStyle = '#1e293b';
     ctx.beginPath(); ctx.roundRect(-92, -196, 184, 212, 36); ctx.fill(); ctx.stroke();
     const glow = 0.72 + Math.sin(time * 14) * 0.28;
@@ -1070,7 +1140,6 @@ function drawSpringKick(ctx, w, h, kickAnim) {
   const curX = startX + (tipX - startX) * thrust;
   const curY = startY + (tipY - startY) * thrust;
 
-  // Fiery starburst impact shockwave!
   if (thrust > 0.6) {
     ctx.save();
     ctx.translate(curX + 18, curY - 12);
@@ -1090,13 +1159,11 @@ function drawSpringKick(ctx, w, h, kickAnim) {
     ctx.restore();
   }
 
-  // Jet thruster energy beam!
   ctx.strokeStyle = '#f97316'; ctx.lineWidth = 26; ctx.lineCap = 'round';
   ctx.beginPath(); ctx.moveTo(startX, startY); ctx.lineTo(curX, curY); ctx.stroke();
   ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 12;
   ctx.beginPath(); ctx.moveTo(startX, startY); ctx.lineTo(curX, curY); ctx.stroke();
 
-  // Armored Turbo Rocket-Boot Sole!
   ctx.translate(curX, curY);
   ctx.rotate(-0.2 + thrust * 0.14);
   const sc = 0.74 + thrust * 0.42;
@@ -1126,6 +1193,7 @@ window.CartoonArt = {
   drawBlockyCritter,
   drawCartoonProp,
   drawProjectile,
+  drawShockwave,
   drawWeaponViewmodel,
   drawSpringKick,
 };
