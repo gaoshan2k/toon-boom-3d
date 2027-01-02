@@ -50,6 +50,8 @@
   const shieldVal = document.getElementById('shield-val');
   const turboBadge = document.getElementById('turbo-badge');
   const turboVal = document.getElementById('turbo-val');
+  const freezeBadge = document.getElementById('freeze-badge');
+  const freezeVal = document.getElementById('freeze-val');
   const scoreVal = document.getElementById('score-val');
   const cheeredVal = document.getElementById('cheered-val');
   const crittersVal = document.getElementById('critters-val');
@@ -89,6 +91,11 @@
     camShake: 0,
     warpFlash: 0,
     warpColor: '#38bdf8',
+    warpLabel: '',
+    warpSub: '',
+    waterSplash: 0,
+    inWaterfall: false,
+    freezeFlash: 0,
     dashFlash: 0,
     dashCooldown: 0,
     teleportCooldown: 0,
@@ -108,6 +115,11 @@
   let kickCooldown = 0;
   let kickAnim = 0;
   let hitStopTimer = 0;
+  let crosshairPopTimer = 0;
+  let crosshairCritTimer = 0;
+  let freezeTimer = 0;
+  let waterfallDiscovered = false;
+  let coachFlags = {};
   let screenShakeEnabled = chkShake ? chkShake.checked : true;
 
   let score = 0;
@@ -151,13 +163,13 @@
     if (document.hidden) clearInputs();
   });
 
-  function showMascot(msg, duration = 5.0) {
+  function showMascot(msg, duration = 5.2) {
     mascotText.textContent = msg;
     mascotBubble.classList.remove('hidden');
     mascotTimer = duration;
   }
 
-  function showToast(msg, duration = 2.6) {
+  function showToast(msg, duration = 2.8) {
     unlockToast.textContent = msg;
     unlockToast.classList.remove('hidden');
     toastTimer = duration;
@@ -165,6 +177,15 @@
 
   function triggerHitStop(sec = 0.036) {
     hitStopTimer = Math.max(hitStopTimer, Math.min(0.05, sec));
+  }
+
+  function triggerCrosshairPop(isCrit = false) {
+    crosshairPopTimer = Math.max(crosshairPopTimer, isCrit ? 0.13 : 0.09);
+    crosshair.classList.add('hit-pop');
+    if (isCrit) {
+      crosshairCritTimer = Math.max(crosshairCritTimer, 0.13);
+      crosshair.classList.add('crit-pop');
+    }
   }
 
   function pushSkillshot(label, bonusPts = 0, styleClass = '') {
@@ -177,7 +198,8 @@
     chip.className = 'skill-chip' + (styleClass ? ' ' + styleClass : '');
     chip.textContent = label;
     skillshotFeed.appendChild(chip);
-    while (skillshotFeed.children.length > 4) {
+    // Keep max 3 chips so the feed stays cleanly below the big map with huge clearance!
+    while (skillshotFeed.children.length > 3) {
       skillshotFeed.removeChild(skillshotFeed.firstChild);
     }
     setTimeout(() => {
@@ -205,7 +227,7 @@
     return { found, total };
   }
 
-  function isWall(mx, my, lIdx = layerIndex) {
+  function getTile(mx, my, lIdx = layerIndex) {
     const m = layersState[lIdx].map;
     const gx = Math.floor(mx);
     const gy = Math.floor(my);
@@ -213,12 +235,25 @@
     return m[gy][gx];
   }
 
-  function hasLineOfSight(x1, y1, x2, y2, lIdx = layerIndex) {
+  // Solid wall check for Player, Projectiles, Railgun & Barrels (Waterfall tile 16 is WALK-THROUGH!)
+  function isWall(mx, my, lIdx = layerIndex) {
+    const t = getTile(mx, my, lIdx);
+    return t !== 0 && t !== 16;
+  }
+
+  // Enemy wall check: treats Waterfall tile 16 as SOLID so monsters can't see or wander into the secret cove!
+  function isEnemyWall(mx, my, lIdx = layerIndex) {
+    return getTile(mx, my, lIdx) !== 0;
+  }
+
+  function hasLineOfSight(x1, y1, x2, y2, lIdx = layerIndex, blockWaterfall = false) {
     const dist = Math.hypot(x2 - x1, y2 - y1);
     const steps = Math.max(2, Math.ceil(dist * 5));
     for (let i = 1; i < steps; i++) {
       const t = i / steps;
-      if (isWall(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, lIdx)) return false;
+      const wx = x1 + (x2 - x1) * t;
+      const wy = y1 + (y2 - y1) * t;
+      if (blockWaterfall ? isEnemyWall(wx, wy, lIdx) : isWall(wx, wy, lIdx)) return false;
     }
     return true;
   }
@@ -230,7 +265,7 @@
   function buildWeaponsBar() {
     weaponsBar.innerHTML = '';
     const activeWp = WEAPONS[currentWeaponIdx];
-    activeWeaponPill.textContent = `${activeWp.emoji} ${activeWp.name}${player.turboTimer > 0 ? ' 🔥 OVERDRIVE!' : ''}`;
+    activeWeaponPill.textContent = `${activeWp.emoji} ${activeWp.name} — ${activeWp.tip}${player.turboTimer > 0 ? ' 🔥 2x POWER!' : ''}`;
 
     WEAPONS.forEach((wp, idx) => {
       const btn = document.createElement('button');
@@ -280,26 +315,48 @@
       critterAggro: false,
       wanderAngle: Math.random() * Math.PI * 2,
       wanderTimer: 1.2 + Math.random() * 2.0,
-      leapTimer: 1.8 + Math.random() * 1.4,
+      leapTimer: 2.2 + Math.random() * 1.4,
       leapAir: 0,
       sneezeWindup: 0,
       sneezeCooldown: 0,
       chargeTimer: 0,
       burstLeft: 0,
       burstTick: 0,
+      freezeTimer: 0,
       bossPhase: 1,
       bobOffset: idxOffset * 1.3 + Math.random() * 2,
       hitFlash: 0,
       dizzyTimer: 0,
       stunResist: 0,
       wanderDir: (Math.random() < 0.5 ? 1 : -1),
-      shootTimer: 1.2 + Math.random() * 1.5,
+      shootTimer: 1.5 + Math.random() * 1.6,
       quips: e.isBoss
         ? ['SYSTEM ERROR!', 'MY ARMOR!', 'POWER SURGE!', 'WARNING!', 'OVERLOAD!']
         : e.isCritter
           ? ['RAWR!', 'CRUNCH!', 'BZZZT!', 'KA-BOOM!']
           : ['ZAP!', 'CRACK!', 'SHORT-CIRCUIT!', 'CLANG!'],
     };
+  }
+
+  function getSmartHint() {
+    if (!portal) return 'Blast the bots and grab random glowing loot drops!';
+    if (portal.unlocked) {
+      return layerIndex === portal.layer
+        ? '🏁 ALL BOTS CLEARED! Follow the Gold Arrow on your Big Map to step into the swirling Exit Portal!'
+        : '🔽 ALL BOTS CLEARED! Ride the glowing Purple Lift back down to Floor 1, then step into the Exit Portal!';
+    }
+    const remHere = enemies.filter((e) => !e.isCritter && !e.isSummon && !e.cheered && e.layer === layerIndex).length;
+    const otherLayer = layerIndex === 0 ? 1 : 0;
+    const remOther = enemies.filter((e) => !e.isCritter && !e.isSummon && !e.cheered && e.layer === otherLayer).length;
+    if (remHere === 0 && remOther > 0) {
+      return otherLayer === 1
+        ? `🔼 FLOOR 1 CLEAR! Follow the Blue Diamond on your Big Map to the glowing BLUE LIFT to reach Floor 2 (${remOther} Bots left)!`
+        : `🔽 SKY DECK CLEAR! Take the glowing PURPLE LIFT back down to Floor 1 (${remOther} Bots left)!`;
+    }
+    if (!waterfallDiscovered) {
+      return '🌊 SECRET TREASURE TIP: Look for a shimmering Blue Waterfall wall on Floor 1 — walk straight through it for hidden Freeze Orbs & a Secret Star!';
+    }
+    return '💡 PRO TIP: When a bot flashes yellow, press Right-Click or X to Rocket-Kick its shot right back — or shoot Red Barrels to blast groups!';
   }
 
   function checkReinforcements() {
@@ -309,7 +366,7 @@
     if (kod >= Math.ceil(bots.length * 0.5)) {
       reinforcementsSpawned = true;
       audio.playWaveAlert();
-      showToast('⚠️ REINFORCEMENT WAVE DROPPED IN!', 2.8);
+      showToast('⚠️ MORE MONSTERS DROPPED IN ON FLOOR 1!', 2.8);
       stage.reinforcements.forEach((re, ri) => {
         const spawned = makeRuntimeEnemy(re, enemies.length + ri);
         spawned.critterAggro = Boolean(re.isCritter);
@@ -326,16 +383,33 @@
 
   function checkPortalUnlock(triggerEnemy) {
     checkReinforcements();
-    const remainingRequired = enemies.filter((e) => !e.isCritter && !e.cheered);
+    // Consistent required-bot check (excludes temporary Boss Phase-2 drones!)
+    const remainingRequired = enemies.filter((e) => !e.isCritter && !e.isSummon && !e.cheered);
     if (remainingRequired.length === 0 && !portal.unlocked) {
       portal.unlocked = true;
       audio.playGateOpen();
       if (triggerEnemy && triggerEnemy.isBoss) {
-        showMascot('OVERLORD MEGA-BOT SCRAPPED! Follow the Compass to the Warp Exit!', 6);
+        showMascot('🏆 OVERLORD MEGA-BOT SCRAPPED! Follow the Gold Arrow on your Big Map to the Exit Portal!', 6.5);
+      } else if (layerIndex === 1) {
+        showMascot('🎉 ALL BOTS CLEARED! Ride the Purple Lift back down to Floor 1 & jump into the Gold Exit Portal!', 6.5);
       } else {
-        showMascot('ALL BOTS CLEARED across both decks! Hit the Warp Exit!', 6);
+        showMascot('🎉 ALL BOTS CLEARED! Follow the Gold Arrow on your Big Map to the glowing Exit Portal!', 6.5);
       }
-      showToast('⚡ WARP EXIT PORTAL ONLINE!', 3.0);
+      showToast('🏁 EXIT PORTAL OPEN! STEP IN TO WIN!', 3.2);
+      return;
+    }
+
+    // Friendly coach callout the moment Floor 1 bots are cleared while Floor 2 Sky Deck still has bots!
+    const remFloor1 = remainingRequired.filter((e) => e.layer === 0).length;
+    const remFloor2 = remainingRequired.filter((e) => e.layer === 1).length;
+    if (layerIndex === 0 && remFloor1 === 0 && remFloor2 > 0 && !coachFlags.floor1Clear) {
+      coachFlags.floor1Clear = true;
+      showToast('🔼 FLOOR 1 CLEAR! RIDE THE BLUE LIFT TO FLOOR 2!', 3.4);
+      showMascot(`🔼 Awesome! Floor 1 is clear! Follow the Cyan Diamond on your Big Map to the glowing BLUE LIFT to blast ${remFloor2} rooftop bots!`, 6.5);
+    } else if (layerIndex === 1 && remFloor2 === 0 && remFloor1 > 0 && !coachFlags.floor2Clear) {
+      coachFlags.floor2Clear = true;
+      showToast('🔽 SKY DECK CLEAR! RIDE THE PURPLE LIFT DOWN!', 3.2);
+      showMascot(`🔽 Roof cleared! Take the glowing PURPLE LIFT back to Floor 1 to finish the last ${remFloor1} bots!`, 6.0);
     }
   }
 
@@ -358,13 +432,13 @@
     if (portal && portal.unlocked) {
       if (layerIndex === portal.layer) {
         target = portal;
-        label = '⚡ Exit';
+        label = '🏁 Exit Portal';
       } else {
         target = nearestTeleporterTo(portal.layer);
-        label = '🔽 Stairs Down';
+        label = '🔽 Purple Lift';
       }
     } else {
-      const botsHere = enemies.filter((e) => !e.isCritter && !e.cheered && e.layer === layerIndex);
+      const botsHere = enemies.filter((e) => !e.isCritter && !e.isSummon && !e.cheered && e.layer === layerIndex);
       if (botsHere.length > 0) {
         let bestDist = Infinity;
         for (const g of botsHere) {
@@ -374,13 +448,13 @@
             target = g;
           }
         }
-        label = target.isBoss ? '🤖 MEGA-BOT' : '🎯 Bot';
+        label = target.isBoss ? '👑 MEGA-BOT' : '🎯 Bot';
       } else {
         const otherLayer = layerIndex === 0 ? 1 : 0;
-        const botsOther = enemies.filter((e) => !e.isCritter && !e.cheered && e.layer === otherLayer);
+        const botsOther = enemies.filter((e) => !e.isCritter && !e.isSummon && !e.cheered && e.layer === otherLayer);
         if (botsOther.length > 0) {
           target = nearestTeleporterTo(otherLayer);
-          label = otherLayer === 1 ? `🔼 Sky Deck (${botsOther.length})` : `🔽 Arena (${botsOther.length})`;
+          label = otherLayer === 1 ? `🔼 Blue Lift (${botsOther.length})` : `🔽 Purple Lift (${botsOther.length})`;
         }
       }
     }
@@ -412,10 +486,10 @@
     stageBadge.textContent = stage.name;
     layerBadge.textContent = L.name;
     layerBadge.classList.toggle('sky-layer', layerIndex === 1);
-    minimapLabel.textContent = `${L.name} RADAR`;
+    minimapLabel.textContent = layerIndex === 0 ? 'FLOOR 1 MAP' : 'FLOOR 2 MAP';
 
     const lowHpBar = player.hp <= 2;
-    let hpHtml = '';
+    let hpHtml = '<span class="hp-heart">❤️</span>';
     for (let i = 0; i < player.maxHp; i++) {
       hpHtml += `<span class="hp-pip${i >= player.hp ? ' empty' : (lowHpBar ? ' low' : '')}"></span>`;
     }
@@ -424,6 +498,11 @@
     shieldVal.textContent = String(player.shield);
     turboBadge.classList.toggle('hidden', player.turboTimer <= 0);
     turboVal.textContent = `${Math.ceil(player.turboTimer)}s`;
+    if (freezeBadge && freezeVal) {
+      const floorFreeze = enemies.reduce((mx, e) => (!e.cheered && e.layer === layerIndex ? Math.max(mx, e.freezeTimer || 0) : mx), 0);
+      freezeBadge.classList.toggle('hidden', floorFreeze <= 0);
+      freezeVal.textContent = `${Math.ceil(floorFreeze)}s`;
+    }
     scoreVal.textContent = String(score);
 
     const primaryBots = getMainBots();
@@ -440,20 +519,29 @@
     }
 
     if (!portal.unlocked) {
-      const rem = enemies.filter((e) => !e.isCritter && !e.cheered).length;
-      const remUp = enemies.filter((e) => !e.isCritter && !e.cheered && e.layer === 1).length;
-      objectiveText.textContent = remUp > 0 && layerIndex === 0
-        ? `💥 ${rem} Bots left (${remUp} on Sky Deck 🔼)`
-        : `💥 Blast ${rem} more ${rem === 1 ? 'Bot' : 'Bots'}`;
+      const remAll = primaryBots.filter((e) => !e.cheered);
+      const remF1 = remAll.filter((e) => e.layer === 0).length;
+      const remF2 = remAll.filter((e) => e.layer === 1).length;
+      if (layerIndex === 0 && remF1 === 0 && remF2 > 0) {
+        objectiveText.textContent = `🔼 Floor 1 Clear! Ride Blue Lift to Floor 2 (${remF2} left)`;
+      } else if (layerIndex === 1 && remF2 === 0 && remF1 > 0) {
+        objectiveText.textContent = `🔽 Roof Clear! Ride Purple Lift to Floor 1 (${remF1} left)`;
+      } else if (layerIndex === 0 && remF2 > 0) {
+        objectiveText.textContent = `🎯 Blast ${remF1} Bots here (+${remF2} on Floor 2 🔼)`;
+      } else {
+        objectiveText.textContent = `🎯 Blast ${remAll.length} more ${remAll.length === 1 ? 'Bot' : 'Bots'}`;
+      }
     } else {
-      objectiveText.textContent = '⚡ Warp Exit Open!';
+      objectiveText.textContent = layerIndex === 0
+        ? '🏁 ALL CLEAR! Step into the Gold Exit Portal!'
+        : '🔽 ALL CLEAR! Ride Purple Lift down to the Exit!';
     }
 
     const boss = enemies.find((e) => e.isBoss && !e.cheered);
     if (boss && layerIndex === boss.layer) {
       bossBarWrap.classList.remove('hidden');
       const phaseTag = boss.bossPhase === 3 ? 'PHASE 3: MELTDOWN!' : boss.bossPhase === 2 ? 'PHASE 2: DRONE SWARM!' : 'PHASE 1';
-      bossNameEl.textContent = `🤖 OVERLORD MEGA-BOT (${phaseTag}) ⚡`;
+      bossNameEl.textContent = `👑 OVERLORD MEGA-BOT (${phaseTag})`;
       bossBarFill.style.width = `${Math.max(0, (boss.hp / boss.maxHp) * 100)}%`;
     } else {
       bossBarWrap.classList.add('hidden');
@@ -466,16 +554,25 @@
     layerIndex = 0;
     reinforcementsSpawned = false;
     actionGraceTimer = 0.7;
+    freezeTimer = 0;
+    waterfallDiscovered = false;
+    coachFlags = {};
+    crosshairPopTimer = 0;
+    crosshairCritTimer = 0;
+    crosshair.classList.remove('hit-pop', 'crit-pop');
+    audio.setPaused(false);
 
     layersState = stage.layers.map((l) => ({
       name: l.name,
       horizonRatio: l.horizonRatio,
       floorA: l.floorA,
       floorB: l.floorB,
+      waterfallZone: l.waterfallZone ? { ...l.waterfallZone } : null,
       map: cloneMap(l.map),
       teleporters: (l.teleporters || []).map((t) => ({ ...t })),
       jumpPads: (l.jumpPads || []).map((j) => ({ ...j, kind: 'jumppad' })),
       powerups: (l.powerups || []).map((p) => ({ ...p, collected: false })),
+      drops: [], // Randomized monster loot drops popped on this floor!
       barrels: (l.barrels || []).map((b) => ({
         ...b,
         kind: 'barrel',
@@ -500,7 +597,7 @@
         collected: false,
       })),
       scenicProps: (l.scenicProps || []).map((p) => ({ ...p })),
-      cupcakes: (l.cupcakes || []).map((c) => ({ ...c, kind: 'cupcake', collected: false })),
+      cupcakes: (l.cupcakes || []).map((c) => ({ ...c, kind: 'hp_cell', collected: false })),
     }));
 
     if (isRetry) {
@@ -523,6 +620,11 @@
     player.bonkShake = 0;
     player.camShake = 0;
     player.warpFlash = 0;
+    player.warpLabel = '';
+    player.warpSub = '';
+    player.waterSplash = 0;
+    player.inWaterfall = false;
+    player.freezeFlash = 0;
     player.dashFlash = 0;
     player.dashCooldown = 0;
     player.teleportCooldown = 0;
@@ -565,21 +667,32 @@
     buildWeaponsBar();
     updateHud();
     updateCompass();
-    showMascot(stage.mascotIntro, 5.5);
+    showMascot(stage.mascotIntro, 6.2);
     audio.startMusic(stageIndex, stageIndex === 2);
   }
 
   function teleportPlayer(tp) {
-    const goingUp = tp.targetLayer > layerIndex || tp.kind === 'warp_pad';
+    const goingUp = tp.targetLayer > layerIndex;
     layerIndex = tp.targetLayer;
     player.x = tp.targetX;
     player.y = tp.targetY;
     player.angle = tp.targetAngle;
-    player.teleportCooldown = 1.35;
+    player.teleportCooldown = 2.0;
+    player.invuln = Math.max(player.invuln, 1.8); // Safe landing shield guaranteed!
+    player.jumpZ = 0;
+    player.jumpVz = 0;
+    player.bonkShake = 0;
     player.warpFlash = 1.0;
-    player.warpColor = tp.kind === 'warp_pad' ? '#22c55e' : (layerIndex === 1 ? '#38bdf8' : '#a855f7');
+    player.warpColor = goingUp ? '#22d3ee' : '#a855f7';
+    player.warpLabel = goingUp ? '⬆️ TELEPORTED TO FLOOR 2: SKY DECK!' : '⬇️ TELEPORTED TO FLOOR 1: MAIN ARENA!';
+    player.warpSub = goingUp
+      ? '🛡️ Safe Landing Shield ON! Blast Floor 2 bots, then ride the Purple Lift down!'
+      : '🛡️ Safe Landing Shield ON! Check your Big Map for Bots & the Gold Exit!';
     player.launchVx = 0;
     player.launchVy = 0;
+    player.waterSplash = 0;
+    player.inWaterfall = false;
+    freezeTimer = enemies.reduce((mx, e) => (!e.cheered && e.layer === layerIndex ? Math.max(mx, e.freezeTimer || 0) : mx), 0);
     projectiles = [];
     particles = [];
     beams = [];
@@ -587,15 +700,164 @@
     damageArcs = [];
     floatTexts = [];
 
-    audio.playTeleport(goingUp);
-    spawnParticles(player.x + Math.cos(player.angle) * 1.5, player.y + Math.sin(player.angle) * 1.5, ['#38bdf8', '#facc15', '#ef4444', '#4ade80'], 24);
+    // Push any enemy within 3.2 tiles of landing pad safely outward so kids never warp into a monster!
+    for (const e of enemies) {
+      if (e.cheered || e.layer !== layerIndex) continue;
+      const dx = e.x - player.x;
+      const dy = e.y - player.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 3.2) {
+        const ang = dist > 0.05 ? Math.atan2(dy, dx) : Math.PI / 2;
+        const pushStep = (3.4 - dist) / 8;
+        for (let k = 0; k < 8; k++) {
+          const nx = e.x + Math.cos(ang) * pushStep;
+          const ny = e.y + Math.sin(ang) * pushStep;
+          if (!isEnemyWall(nx + Math.sign(Math.cos(ang)) * 0.4, e.y, layerIndex)) e.x = nx;
+          if (!isEnemyWall(e.x, ny + Math.sign(Math.sin(ang)) * 0.4, layerIndex)) e.y = ny;
+        }
+      }
+    }
 
-    if (tp.kind === 'warp_pad') showToast('🌀 EXPRESS ARENA WARP!', 1.8);
-    else if (layerIndex === 1) showToast(`🔼 WARPED UP TO ${curLayer().name}!`, 2.2);
-    else showToast(`🔽 WARPED DOWN TO ${curLayer().name}!`, 2.2);
+    audio.playTeleport(goingUp);
+    spawnParticles(player.x + Math.cos(player.angle) * 1.5, player.y + Math.sin(player.angle) * 1.5, ['#38bdf8', '#facc15', '#a855f7', '#4ade80'], 28);
+
+    if (goingUp) {
+      showToast(`⬆️ ARRIVED ON ${curLayer().name}!`, 2.6);
+      if (!coachFlags.visitedSkyDeck) {
+        coachFlags.visitedSkyDeck = true;
+        showMascot('☁️ WELCOME TO FLOOR 2! Blast the rooftop bots up here, then step on the Purple Lift behind you to return to Floor 1!', 6.0);
+      }
+    } else {
+      showToast(`⬇️ BACK ON ${curLayer().name}!`, 2.4);
+    }
 
     updateHud();
     updateCompass();
+  }
+
+  // Randomized 5-Type Monster Loot Dropper! (Smart-weighted toward Health when HP is low)
+  function spawnRandomDrop(x, y, lIdx = layerIndex, forcedKind = null) {
+    const L = layersState[lIdx];
+    if (!L) return;
+    // Cap active ground drops per floor at 16 so the arena stays crisp & performant
+    const activeDrops = L.drops.filter((d) => !d.collected);
+    if (activeDrops.length >= 16) {
+      const oldest = activeDrops[0];
+      if (oldest) oldest.collected = true;
+    }
+
+    // Nudge slightly onto an open non-waterfall tile and away from teleporters
+    let dx = x;
+    let dy = y;
+    if (isEnemyWall(dx, dy, lIdx)) {
+      const offsets = [[0.45, 0], [-0.45, 0], [0, 0.45], [0, -0.45]];
+      for (const [ox, oy] of offsets) {
+        if (!isEnemyWall(x + ox, y + oy, lIdx)) { dx = x + ox; dy = y + oy; break; }
+      }
+      if (isEnemyWall(dx, dy, lIdx)) return;
+    }
+    for (const tp of (L.teleporters || [])) {
+      if (Math.hypot(tp.x - dx, tp.y - dy) < 1.1) {
+        const ang = Math.atan2(dy - tp.y, dx - tp.x);
+        const nx = tp.x + Math.cos(ang) * 1.25;
+        const ny = tp.y + Math.sin(ang) * 1.25;
+        if (!isEnemyWall(nx, ny, lIdx)) { dx = nx; dy = ny; }
+      }
+    }
+
+    let kind = forcedKind;
+    if (!kind) {
+      const r = Math.random();
+      if (player.hp <= 3) {
+        if (r < 0.42) kind = 'hp_cell';
+        else if (r < 0.60) kind = 'shield';
+        else if (r < 0.74) kind = 'freeze';
+        else if (r < 0.88) kind = 'turbo';
+        else kind = 'mega_star';
+      } else {
+        if (r < 0.24) kind = 'hp_cell';
+        else if (r < 0.46) kind = 'shield';
+        else if (r < 0.64) kind = 'freeze';
+        else if (r < 0.82) kind = 'turbo';
+        else kind = 'mega_star';
+      }
+    }
+
+    L.drops.push({
+      kind,
+      x: dx,
+      y: dy,
+      z: 0.25,
+      vz: 3.6,
+      collected: false,
+      isDrop: true,
+    });
+
+    if (!coachFlags.firstDrop && lIdx === layerIndex) {
+      coachFlags.firstDrop = true;
+      showMascot('🎁 RANDOM LOOT DROP! Defeated monsters pop out ❤️ Health, 🛡️ Shields, 🔥 2x Power, ❄️ Freeze Orbs & 🌟 Stars — walk near them to vacuum them up!', 6.2);
+    }
+  }
+
+  function collectLoot(item) {
+    if (!item || item.collected) return;
+    item.collected = true;
+    const k = item.kind;
+    if (k === 'hp_cell' || k === 'cupcake') {
+      const heal = player.hp <= 2 ? 2 : 1;
+      player.hp = Math.min(player.maxHp, player.hp + heal);
+      score += 50;
+      audio.playPickup();
+      spawnParticles(item.x, item.y, ['#22c55e', '#4ade80', '#ffffff'], 18);
+      spawnFloatText(item.x, item.y, `❤️ +${heal} HP!`, '#4ade80');
+    } else if (k === 'shield') {
+      player.shield = Math.min(4, player.shield + (item.isDrop ? 1 : 2));
+      score += 100;
+      audio.playPowerup();
+      spawnParticles(item.x, item.y, ['#38bdf8', '#bae6fd', '#ffffff'], 24);
+      showToast(`🛡️ PLASMA SHIELD +${item.isDrop ? 1 : 2}!`, 2.2);
+      spawnFloatText(item.x, item.y, '🛡️ SHIELD UP!', '#38bdf8');
+    } else if (k === 'turbo') {
+      player.turboTimer = Math.max(player.turboTimer, item.isDrop ? 10.0 : 14.0);
+      score += 150;
+      audio.playPowerup();
+      spawnParticles(item.x, item.y, ['#f97316', '#facc15', '#ffffff'], 26);
+      showToast('🔥 2x POWER OVERDRIVE! SUPER FAST SHOTS!', 2.8);
+      spawnFloatText(item.x, item.y, '🔥 2x POWER!', '#facc15');
+      buildWeaponsBar();
+    } else if (k === 'freeze') {
+      audio.playFreeze();
+      player.freezeFlash = 0.85;
+      freezeTimer = Math.max(freezeTimer, 5.0);
+      score += 150;
+      spawnShockwave(item.x, item.y, 2.8, '#22d3ee', 0.45);
+      spawnParticles(item.x, item.y, ['#67e8f9', '#38bdf8', '#ffffff'], 34);
+      let frozenCount = 0;
+      for (const e of enemies) {
+        if (!e.cheered && e.layer === layerIndex) {
+          e.freezeTimer = Math.max(e.freezeTimer, e.isBoss ? 3.2 : 5.0);
+          e.chargeTimer = 0;
+          e.sneezeWindup = 0;
+          e.burstLeft = 0;
+          frozenCount++;
+        }
+      }
+      showToast(`❄️ FREEZE BLAST! ${frozenCount} MONSTERS FROZEN SOLID!`, 3.0);
+      pushSkillshot('❄️ FREEZE BLAST! +150', 0, 'crit');
+      if (!coachFlags.firstFreeze) {
+        coachFlags.firstFreeze = true;
+        showMascot('❄️ AWESOME! Freeze Orbs lock every monster on this floor in ice blocks — blast them while they cannot move!', 5.8);
+      }
+    } else if (k === 'mega_star') {
+      score += 250;
+      player.dashCooldown = 0;
+      kickCooldown = 0;
+      audio.playSecretDuck();
+      spawnParticles(item.x, item.y, ['#facc15', '#ec4899', '#38bdf8', '#ffffff'], 30);
+      showToast('🌟 +250 MEGA STAR! DASH & KICK INSTANTLY READY!', 2.4);
+      spawnFloatText(item.x, item.y, '🌟 +250 STAR!', '#facc15');
+    }
+    updateHud();
   }
 
   function spawnParticles(x, y, colors, count = 14) {
@@ -679,6 +941,11 @@
     return bestTarget;
   }
 
+  function isInsideWaterfallZone(pt, L) {
+    const wz = L && L.waterfallZone;
+    return Boolean(wz && pt.x >= wz.minX && pt.x <= wz.maxX && pt.y >= wz.minY && pt.y <= wz.maxY);
+  }
+
   // Instant Hitscan Piercing Shock-Railgun with Crackling 3D Electric Beam!
   function fireRailgunBeam(aimAngle, dmgScale) {
     const stepLen = 0.2;
@@ -702,7 +969,7 @@
         if (!pn.smashed && Math.hypot(pn.x - ex, pn.y - ey) < 0.72) hitPinata(pn, 2);
       }
       for (const dk of (L.secrets || [])) {
-        if (!dk.collected && Math.hypot(dk.x - ex, dk.y - ey) < 0.7) collectSecret(dk);
+        if (!dk.collected && (!isInsideWaterfallZone(dk, L) || waterfallDiscovered) && Math.hypot(dk.x - ex, dk.y - ey) < 0.7) collectSecret(dk);
       }
       for (const e of enemies.slice()) {
         if (e.cheered || e.layer !== layerIndex || hitSet.has(e)) continue;
@@ -730,7 +997,7 @@
     spawnParticles(ex, ey, ['#38bdf8', '#a855f7', '#ffffff'], 16);
     if (hitSet.size >= 2) {
       triggerHitStop(0.042);
-      pushSkillshot(`⚡ RAILGUN COLLATERAL x${hitSet.size}! +200`, 200, 'crit');
+      pushSkillshot(`⚡ LINE-UP ZAP x${hitSet.size}! +200`, 200, 'crit');
     }
   }
 
@@ -889,9 +1156,9 @@
     }
 
     if (kind === 'bfg' && multiHits >= 2) {
-      pushSkillshot(`☢️ NOVA OBLITERATION x${multiHits}! +250`, 250, 'crit');
+      pushSkillshot(`☢️ MEGA BLAST x${multiHits}! +250`, 250, 'crit');
     } else if (kind === 'mortar_parry' && multiHits >= 1) {
-      pushSkillshot(`↩️ MORTAR COUNTER-BLAST! +250`, 250, 'crit');
+      pushSkillshot(`↩️ SHOT BOUNCE-BACK! +250`, 250, 'crit');
     } else if (multiHits >= 3) {
       pushSkillshot(`🚀 MULTI-BLAST x${multiHits}! +200`, 200, 'crit');
     }
@@ -930,9 +1197,9 @@
     triggerHitStop(0.035);
     spawnParticles(duck.x, duck.y, ['#facc15', '#f97316', '#38bdf8', '#ffffff'], 34);
     spawnFloatText(duck.x, duck.y, '🌟 SECRET STAR! +300', '#facc15');
-    pushSkillshot('🌟 SECRET CHAMPION STAR! +300', 300, 'secret');
+    pushSkillshot('🌟 SECRET TREASURE STAR! +300', 300, 'secret');
     const sec = getSecretCounts();
-    showToast(`🌟 SECRET CHAMPION STAR FOUND! (${sec.found}/${sec.total})`, 2.8);
+    showToast(`🌟 SECRET TREASURE STAR FOUND! (${sec.found}/${sec.total})`, 2.8);
     updateHud();
   }
 
@@ -941,8 +1208,7 @@
     pinata.hp -= dmg;
     pinata.hitFlash = 0.2;
     audio.playHitConfirm(combo, pinata.hp <= 0);
-    crosshair.classList.add('hit-pop');
-    setTimeout(() => crosshair.classList.remove('hit-pop'), 90);
+    triggerCrosshairPop(pinata.hp <= 0);
     spawnParticles(pinata.x, pinata.y, ['#facc15', '#f97316', '#38bdf8', '#ffffff'], 14);
 
     if (pinata.hp <= 0) {
@@ -952,14 +1218,15 @@
       player.camShake = Math.max(player.camShake, 0.45);
       spawnShockwave(pinata.x, pinata.y, 1.35, '#facc15', 0.3);
       spawnParticles(pinata.x, pinata.y, ['#ef4444', '#facc15', '#22c55e', '#38bdf8', '#ffffff'], 38);
-      spawnFloatText(pinata.x, pinata.y, '📦 SUPPLY CRATE CRACKED!', '#facc15');
-      pushSkillshot('📦 SUPPLY CRATE! +150', 150, 'secret');
+      spawnFloatText(pinata.x, pinata.y, '📦 LOOT CRATE SMASHED!', '#facc15');
+      pushSkillshot('📦 LOOT CRATE! +150', 150, 'secret');
 
-      const L = curLayer();
-      const cx = !isWall(pinata.x + 0.35, pinata.y) ? pinata.x + 0.35 : pinata.x;
-      const px = !isWall(pinata.x - 0.35, pinata.y) ? pinata.x - 0.35 : pinata.x;
-      L.cupcakes.push({ kind: 'cupcake', x: cx, y: pinata.y, collected: false });
-      L.powerups.push({ kind: Math.random() < 0.55 ? 'turbo' : 'shield', x: px, y: pinata.y, collected: false });
+      // Pop 2 randomized loot items (1 Health Cell + 1 exciting Powerup/Freeze/Star)!
+      const cx = !isEnemyWall(pinata.x + 0.38, pinata.y) ? pinata.x + 0.38 : pinata.x;
+      const px = !isEnemyWall(pinata.x - 0.38, pinata.y) ? pinata.x - 0.38 : pinata.x;
+      spawnRandomDrop(cx, pinata.y, layerIndex, 'hp_cell');
+      const bonusPool = ['freeze', 'turbo', 'shield', 'mega_star'];
+      spawnRandomDrop(px, pinata.y, layerIndex, bonusPool[Math.floor(Math.random() * bonusPool.length)]);
     } else {
       spawnFloatText(pinata.x, pinata.y, 'CRACK! 📦', '#facc15');
     }
@@ -1055,12 +1322,12 @@
           p.parriedMortar = true;
         }
         p.knockback = 1.3;
-        p.word = 'PARRIED! ↩️';
+        p.word = 'BOUNCED BACK! ↩️';
         p.parried = true;
         p.life = 2.6;
         parriedAny = true;
         spawnParticles(p.x, p.y, ['#38bdf8', '#facc15', '#ffffff'], 22);
-        spawnFloatText(p.x, p.y, '↩️ PARRY!!', '#38bdf8');
+        spawnFloatText(p.x, p.y, '↩️ SHOT BOUNCED!!', '#38bdf8');
       }
     }
     if (parriedAny) {
@@ -1134,7 +1401,7 @@
     enemy.hp -= Math.round(proj.damage * critMult);
     enemy.hitFlash = 0.18;
     enemy.awake = true;
-    if (enemy.sneezeWindup > 0) enemy.sneezeWindup = Math.min(1.15, enemy.sneezeWindup + 0.3);
+    if (enemy.sneezeWindup > 0) enemy.sneezeWindup = Math.min(1.45, enemy.sneezeWindup + 0.3);
 
     if (isCrit) {
       spawnParticles(enemy.x, enemy.y, ['#f43f5e', '#facc15', '#38bdf8', '#ffffff'], 18);
@@ -1154,8 +1421,8 @@
     const kbAmt = (proj.knockback || 0.25) * (enemy.isBoss ? 0.28 : 1.0);
     const kbX = enemy.x + ((proj.vx || 0) / spd) * kbAmt;
     const kbY = enemy.y + ((proj.vy || 0) / spd) * kbAmt;
-    if (!isWall(kbX + Math.sign(proj.vx || 0) * 0.35, enemy.y, enemy.layer)) enemy.x = kbX;
-    if (!isWall(enemy.x, kbY + Math.sign(proj.vy || 0) * 0.35, enemy.layer)) enemy.y = kbY;
+    if (!isEnemyWall(kbX + Math.sign(proj.vx || 0) * 0.35, enemy.y, enemy.layer)) enemy.x = kbX;
+    if (!isEnemyWall(enemy.x, kbY + Math.sign(proj.vy || 0) * 0.35, enemy.layer)) enemy.y = kbY;
 
     // Boss 3-Phase Transitions!
     if (enemy.isBoss && enemy.hp > 0) {
@@ -1165,13 +1432,13 @@
         audio.playBossPhase();
         triggerHitStop(0.045);
         player.camShake = Math.max(player.camShake, 0.8);
-        showToast('🤖 PHASE 2: DRONE SWARM DEPLOYED! ⚡', 3.0);
-        showMascot('Overlord Mega-Bot launched Combat Drones & reset Med-Cores! Grab Overdrive on the Star Deck!', 5.5);
+        showToast('👑 PHASE 2: DRONE SWARM DEPLOYED! ⚡', 3.0);
+        showMascot('👑 Overlord Mega-Bot launched Mini-Drones & refilled Health Cells! Grab 2x Power or Freeze Orbs!', 5.5);
         const spawns = stage.bossSproutSpawns || [{ x: 13.5, y: 5.5 }, { x: 13.5, y: 11.5 }];
         spawns.forEach((sp, si) => {
           const drone = makeRuntimeEnemy({
             layer: 0, kind: 'sprout', name: `Drone-${si + 1}`,
-            x: sp.x, y: sp.y, hp: 55, color: '#38bdf8', speed: 2.0, shoots: false, isSummon: true,
+            x: sp.x, y: sp.y, hp: 45, color: '#38bdf8', speed: 1.35, shoots: false, isSummon: true,
           }, enemies.length + si);
           enemies.push(drone);
           spawnShockwave(sp.x, sp.y, 1.1, '#38bdf8', 0.3);
@@ -1179,7 +1446,7 @@
         layersState[0].cupcakes.forEach((c) => { c.collected = false; });
       } else if (enemy.bossPhase === 2 && ratio <= 0.33) {
         enemy.bossPhase = 3;
-        enemy.speed = 1.9;
+        enemy.speed = 1.35;
         audio.playBossPhase();
         triggerHitStop(0.048);
         player.camShake = Math.max(player.camShake, 0.85);
@@ -1187,37 +1454,47 @@
       }
     }
 
-    crosshair.classList.add('hit-pop');
-    if (isCrit) crosshair.classList.add('crit-pop');
-    setTimeout(() => {
-      crosshair.classList.remove('hit-pop');
-      crosshair.classList.remove('crit-pop');
-    }, isCrit ? 120 : 85);
+    triggerCrosshairPop(isCrit);
 
-    spawnParticles(enemy.x, enemy.y, ['#facc15', '#f97316', '#38bdf8', '#ffffff'], 12);
+    spawnParticles(enemy.x, enemy.y, enemy.freezeTimer > 0 ? ['#67e8f9', '#e0f2fe', '#38bdf8', '#ffffff'] : ['#facc15', '#f97316', '#38bdf8', '#ffffff'], 12);
     if (!isCrit && proj.word) spawnFloatText(enemy.x, enemy.y, proj.word, '#facc15');
 
     if (enemy.hp <= 0) {
+      const wasFrozen = enemy.freezeTimer > 0;
       enemy.cheered = true;
       enemy.dizzyTimer = 0;
+      enemy.freezeTimer = 0;
       enemy.chargeTimer = 0;
       enemy.sneezeWindup = 0;
       enemy.yeetTimer = 0;
 
       if (enemy.isCritter) {
         audio.playCritterTamed();
-        if (!isWall(enemy.x, enemy.y, enemy.layer)) {
-          layersState[enemy.layer].cupcakes.push({ kind: 'cupcake', x: enemy.x, y: enemy.y, collected: false });
-        }
-        spawnParticles(enemy.x, enemy.y, ['#f97316', '#facc15', '#38bdf8', '#ffffff'], 28);
-        spawnFloatText(enemy.x, enemy.y, 'KO! +100 💥', '#f97316');
-        score += 100 + combo * 25;
+        spawnParticles(enemy.x, enemy.y, wasFrozen ? ['#67e8f9', '#e0f2fe', '#38bdf8', '#ffffff'] : ['#f97316', '#facc15', '#38bdf8', '#ffffff'], 28);
+        spawnFloatText(enemy.x, enemy.y, wasFrozen ? '❄️ ICE SHATTER! +150' : 'KO! +100 💥', wasFrozen ? '#67e8f9' : '#f97316');
+        score += (wasFrozen ? 150 : 100) + combo * 25;
       } else {
         audio.playEnemyCheered();
         if (enemy.isBoss) spawnShockwave(enemy.x, enemy.y, 3.0, '#facc15', 0.55);
-        spawnParticles(enemy.x, enemy.y, ['#ef4444', '#facc15', '#38bdf8', '#4ade80', '#ffffff'], enemy.isBoss ? 64 : 32);
-        spawnFloatText(enemy.x, enemy.y, enemy.isBoss ? 'MEGA-BOT SCRAPPED! 🏆' : 'SCRAPPED! 💥', '#4ade80');
-        score += (enemy.isBoss ? 1200 : 140) + combo * 30;
+        spawnParticles(enemy.x, enemy.y, wasFrozen ? ['#67e8f9', '#e0f2fe', '#38bdf8', '#ffffff'] : ['#ef4444', '#facc15', '#38bdf8', '#4ade80', '#ffffff'], enemy.isBoss ? 64 : 32);
+        spawnFloatText(enemy.x, enemy.y, enemy.isBoss ? 'MEGA-BOT SCRAPPED! 🏆' : (wasFrozen ? '❄️ ICE SHATTER! 💥' : 'SCRAPPED! 💥'), wasFrozen ? '#67e8f9' : '#4ade80');
+        score += (enemy.isBoss ? 1200 : (wasFrozen ? 190 : 140)) + combo * 30;
+      }
+
+      if (wasFrozen && !enemy.isBoss) {
+        pushSkillshot('❄️ ICE SHATTER KO! +50', 50, 'crit');
+      }
+
+      // Exciting Random Loot Drops from Defeated Monsters!
+      if (enemy.isBoss) {
+        spawnRandomDrop(enemy.x - 0.5, enemy.y, enemy.layer, 'hp_cell');
+        spawnRandomDrop(enemy.x + 0.5, enemy.y, enemy.layer, 'mega_star');
+        spawnRandomDrop(enemy.x, enemy.y + 0.5, enemy.layer, 'turbo');
+      } else if (!enemy.isSummon) {
+        const dropChance = player.hp <= 3 ? 0.85 : 0.62;
+        if (Math.random() < dropChance) {
+          spawnRandomDrop(enemy.x, enemy.y, enemy.layer);
+        }
       }
 
       combo++;
@@ -1234,7 +1511,7 @@
       }
 
       if (combo >= 2) {
-        comboBanner.textContent = `🔥 ${combo}x RAMPAGE COMBO! 🔥`;
+        comboBanner.textContent = `🔥 ${combo}x SUPER COMBO! 🔥`;
         comboBanner.classList.remove('hidden');
       }
 
@@ -1247,7 +1524,6 @@
 
   function fireEnemyVolley(e, dxE, dyE) {
     const baseAng = Math.atan2(dyE, dxE);
-    // Fixed Boss Phase 3 check FIRST so 4-way Meltdown barrage actually fires!
     let shots = [0];
     if (e.isBoss) {
       if (e.bossPhase >= 3) shots = [-0.36, -0.12, 0.12, 0.36];
@@ -1255,7 +1531,8 @@
     }
 
     const isMortar = e.kind === 'cannonbot';
-    const spd = e.isBoss ? (e.bossPhase >= 3 ? 5.6 : 5.1) : (isMortar ? 3.9 : 4.7);
+    // Kid-friendly readable projectile speeds so 9-12 players can dodge or Kick-Bounce them back!
+    const spd = e.isBoss ? (e.bossPhase >= 3 ? 4.3 : 3.9) : (isMortar ? 3.0 : 3.6);
     if (e.kind === 'llama') audio.playCritterAggro('llama');
 
     shots.forEach((off) => {
@@ -1271,7 +1548,7 @@
         vz: 0,
         vx: Math.cos(ang) * spd,
         vy: Math.sin(ang) * spd,
-        life: 3.6,
+        life: 4.2,
       });
     });
   }
@@ -1300,11 +1577,23 @@
     if (player.invuln > 0) player.invuln = Math.max(0, player.invuln - dt);
     if (player.bonkShake > 0) player.bonkShake = Math.max(0, player.bonkShake - dt * 3.5);
     if (player.camShake > 0) player.camShake = Math.max(0, player.camShake - dt * 3.6);
-    if (player.warpFlash > 0) player.warpFlash = Math.max(0, player.warpFlash - dt * 2.8);
+    if (player.warpFlash > 0) player.warpFlash = Math.max(0, player.warpFlash - dt * 1.35);
+    if (player.waterSplash > 0) player.waterSplash = Math.max(0, player.waterSplash - dt * 1.7);
+    if (player.freezeFlash > 0) player.freezeFlash = Math.max(0, player.freezeFlash - dt * 2.2);
     if (player.dashFlash > 0) player.dashFlash = Math.max(0, player.dashFlash - dt * 4.5);
     if (player.dashCooldown > 0) player.dashCooldown = Math.max(0, player.dashCooldown - dt);
     if (player.teleportCooldown > 0) player.teleportCooldown = Math.max(0, player.teleportCooldown - dt);
     if (actionGraceTimer > 0) actionGraceTimer = Math.max(0, actionGraceTimer - dt);
+
+    // Timer-driven crosshair hit-pop (ZERO setTimeout race conditions!)
+    if (crosshairPopTimer > 0) {
+      crosshairPopTimer = Math.max(0, crosshairPopTimer - dt);
+      if (crosshairPopTimer <= 0) crosshair.classList.remove('hit-pop');
+    }
+    if (crosshairCritTimer > 0) {
+      crosshairCritTimer = Math.max(0, crosshairCritTimer - dt);
+      if (crosshairCritTimer <= 0) crosshair.classList.remove('crit-pop');
+    }
 
     // Update Dash & Kick ready pips beneath crosshair!
     if (pipDash) pipDash.classList.toggle('cooling', player.dashCooldown > 0);
@@ -1317,6 +1606,12 @@
         updateHud();
         if (player.turboTimer <= 0) buildWeaponsBar();
       }
+    }
+
+    if (freezeTimer > 0) {
+      const prevSec = Math.ceil(freezeTimer);
+      freezeTimer = Math.max(0, freezeTimer - dt);
+      if (Math.ceil(freezeTimer) !== prevSec) updateHud();
     }
 
     if (mascotTimer > 0) {
@@ -1381,6 +1676,26 @@
       }
     }
 
+    // Walk-Through Waterfall Splash FX & Secret Treasure Grotto Discovery!
+    const onWaterfall = getTile(player.x, player.y) === 16;
+    if (onWaterfall && !player.inWaterfall) {
+      player.waterSplash = 1.0;
+      audio.playSplash();
+      spawnParticles(player.x, player.y, ['#22d3ee', '#67e8f9', '#ffffff'], 20);
+    }
+    player.inWaterfall = onWaterfall;
+    if (!waterfallDiscovered && L.waterfallZone) {
+      const wz = L.waterfallZone;
+      if (player.x >= wz.minX && player.x <= wz.maxX && player.y >= wz.minY && player.y <= wz.maxY) {
+        waterfallDiscovered = true;
+        audio.playSecretStash();
+        showToast('🌊 SECRET WATERFALL TREASURE FOUND! +250 💎', 3.4);
+        pushSkillshot('🌊 WATERFALL STASH! +250', 250, 'secret');
+        showMascot(`💎 AWESOME TREASURE HUNTING! You walked right through the Waterfall into the ${wz.name}! Grab the Freeze Orb, Powerups & Secret Star!`, 6.5);
+        updateHud();
+      }
+    }
+
     if (mouseDown || keys['Space']) {
       fireWeapon();
     }
@@ -1390,7 +1705,7 @@
 
     if (player.teleportCooldown <= 0) {
       for (const tp of L.teleporters) {
-        if (Math.hypot(tp.x - player.x, tp.y - player.y) < 0.92) {
+        if (Math.hypot(tp.x - player.x, tp.y - player.y) < 0.78) {
           teleportPlayer(tp);
           return;
         }
@@ -1412,22 +1727,32 @@
     }
 
     for (const pw of L.powerups) {
-      if (!pw.collected && Math.hypot(pw.x - player.x, pw.y - player.y) < 0.92) {
-        pw.collected = true;
-        audio.playPowerup();
-        if (pw.kind === 'turbo') {
-          player.turboTimer = 14.0;
-          score += 150;
-          spawnParticles(pw.x, pw.y, ['#f97316', '#facc15', '#ffffff'], 26);
-          showToast('🔥 OVERDRIVE! 2x FIRE RATE + SUPER DAMAGE!', 2.8);
-          buildWeaponsBar();
-        } else if (pw.kind === 'shield') {
-          player.shield = Math.min(4, player.shield + 2);
-          score += 100;
-          spawnParticles(pw.x, pw.y, ['#38bdf8', '#bae6fd', '#ffffff'], 24);
-          showToast('🛡️ PLASMA SHIELD +2!', 2.4);
+      if (!pw.collected && Math.hypot(pw.x - player.x, pw.y - player.y) < 0.96) {
+        collectLoot(pw);
+      }
+    }
+
+    // Bouncy, Gently Magnetized Random Monster Loot Drops!
+    for (const dr of (L.drops || [])) {
+      if (dr.collected) continue;
+      if (dr.z > 0 || dr.vz !== 0) {
+        dr.z = (dr.z || 0) + (dr.vz || 0) * dt;
+        dr.vz = (dr.vz || 0) - 11.5 * dt;
+        if (dr.z <= 0) {
+          dr.z = 0;
+          dr.vz = Math.abs(dr.vz) > 1.2 ? Math.abs(dr.vz) * 0.42 : 0;
         }
-        updateHud();
+      }
+      const ddx = player.x - dr.x;
+      const ddy = player.y - dr.y;
+      const dDist = Math.hypot(ddx, ddy);
+      if (dDist < 0.92) {
+        collectLoot(dr);
+      } else if (dDist < 1.55) {
+        const pull = Math.min(dDist, 5.2 * dt);
+        const nx = dr.x + (ddx / dDist) * pull;
+        const ny = dr.y + (ddy / dDist) * pull;
+        if (!isWall(nx, ny)) { dr.x = nx; dr.y = ny; }
       }
     }
 
@@ -1439,45 +1764,47 @@
       score += 250;
       audio.playGateOpen();
       spawnParticles(giftBox.x, giftBox.y, ['#ef4444', '#facc15', '#38bdf8', '#ffffff'], 34);
-      showToast('🔥 ARMORY DROP! FULL POWER + OVERDRIVE + SHIELD!', 3.0);
+      showToast('🎁 MEGA SUPPLY CRATE! FULL HEALTH + 2x POWER + SHIELD!', 3.2);
       buildWeaponsBar();
       updateHud();
     }
 
     for (const c of L.cupcakes) {
-      if (!c.collected && Math.hypot(c.x - player.x, c.y - player.y) < 0.88) {
-        c.collected = true;
-        player.hp = Math.min(player.maxHp, player.hp + 1);
-        score += 50;
-        audio.playPickup();
-        spawnParticles(c.x, c.y, ['#22c55e', '#4ade80', '#ffffff'], 16);
-        spawnFloatText(c.x, c.y, '+1 ⚡ MED-CORE', '#4ade80');
-        updateHud();
+      if (!c.collected && Math.hypot(c.x - player.x, c.y - player.y) < 0.92) {
+        collectLoot(c);
       }
     }
 
     for (const dk of (L.secrets || [])) {
-      if (!dk.collected && Math.hypot(dk.x - player.x, dk.y - player.y) < 0.95) collectSecret(dk);
+      if (!dk.collected && Math.hypot(dk.x - player.x, dk.y - player.y) < 0.98) collectSecret(dk);
     }
 
+    // Sub-stepped Kicked Blast Barrel sliding (prevents tunneling thin cove walls!)
     for (const b of (L.barrels || [])) {
       if (b.exploded) continue;
       if (b.slideTimer > 0) {
         b.slideTimer -= dt;
-        const bx = b.x + b.slideVx * dt;
-        const by = b.y + b.slideVy * dt;
+        const bDist = Math.hypot(b.slideVx * dt, b.slideVy * dt);
+        const bSteps = Math.max(1, Math.ceil(bDist / 0.2));
+        const subDt = dt / bSteps;
         let hitSomething = false;
-        if (isWall(bx + Math.sign(b.slideVx) * 0.35, b.y) || isWall(b.x, by + Math.sign(b.slideVy) * 0.35)) {
-          hitSomething = true;
-        } else {
+        for (let bs = 0; bs < bSteps; bs++) {
+          const bx = b.x + b.slideVx * subDt;
+          const by = b.y + b.slideVy * subDt;
+          if (isWall(bx + Math.sign(b.slideVx) * 0.35, b.y) || isWall(b.x, by + Math.sign(b.slideVy) * 0.35)) {
+            hitSomething = true;
+            break;
+          }
           b.x = bx;
           b.y = by;
           for (const e of enemies) {
             if (!e.cheered && e.layer === layerIndex && Math.hypot(e.x - b.x, e.y - b.y) < 0.95) { hitSomething = true; break; }
           }
+          if (hitSomething) break;
           for (const other of (L.barrels || [])) {
             if (other !== b && !other.exploded && Math.hypot(other.x - b.x, other.y - b.y) < 0.85) { hitSomething = true; break; }
           }
+          if (hitSomething) break;
         }
         if (hitSomething || b.slideTimer <= 0) {
           explodeBarrel(b, 0, Boolean(b.kicked));
@@ -1537,7 +1864,7 @@
             if (!e.cheered && e.layer === layerIndex && Math.hypot(e.x - p.x, e.y - p.y) < 4.5 && hasLineOfSight(p.x, p.y, e.x, e.y, layerIndex)) {
               spawnBeam(p.x, p.y, e.x, e.y, '#22c55e', '#fef08a', 6, 0.18);
               spawnParticles(e.x, e.y, ['#4ade80', '#fef08a', '#ffffff'], 8);
-              hitEnemy(e, { damage: 34, kind: 'bfg_arc', vx: 0, vy: 0, knockback: 0.2, word: '⚡ BFG ARC!', isSplash: true });
+              hitEnemy(e, { damage: 34, kind: 'bfg_arc', vx: 0, vy: 0, knockback: 0.2, word: '⚡ NOVA ARC!', isSplash: true });
             }
           }
         }
@@ -1570,7 +1897,7 @@
             if (p.kind === 'saw') p.damage += 14;
             audio.playChickenBounce(p.bouncesDone);
             spawnParticles(p.x, p.y, ['#22d3ee', '#facc15', '#ffffff'], 10);
-            if (p.kind === 'saw') spawnFloatText(p.x, p.y, `RICOCHET x${p.bouncesDone}!`, '#22d3ee');
+            if (p.kind === 'saw') spawnFloatText(p.x, p.y, `🌀 BOUNCE x${p.bouncesDone}!`, '#22d3ee');
           } else {
             if (p.splash > 0) {
               detonateExplosion(p.x, p.y, p.splash, p.splashDamage || p.damage, p.parriedMortar ? 'mortar_parry' : p.kind, null);
@@ -1606,7 +1933,7 @@
           }
           if (!consumed) {
             for (const dk of (L.secrets || [])) {
-              if (!dk.collected && Math.hypot(dk.x - p.x, dk.y - p.y) < 0.7) {
+              if (!dk.collected && (!isInsideWaterfallZone(dk, L) || waterfallDiscovered) && Math.hypot(dk.x - p.x, dk.y - p.y) < 0.7) {
                 collectSecret(dk);
                 consumed = true;
                 break;
@@ -1670,28 +1997,45 @@
       if (e.leapAir > 0) e.leapAir = Math.max(0, e.leapAir - dt * 2.0);
       if (e.sneezeCooldown > 0) e.sneezeCooldown = Math.max(0, e.sneezeCooldown - dt);
 
+      // Frozen monsters stand completely still in ice blocks (no movement, shooting, or contact damage!)
+      if (e.freezeTimer > 0) {
+        e.freezeTimer = Math.max(0, e.freezeTimer - dt);
+        e.chargeTimer = 0;
+        e.burstLeft = 0;
+        e.sneezeWindup = 0;
+        continue;
+      }
+
       if (e.yeetTimer > 0) {
         e.yeetTimer -= dt;
-        const yx = e.x + e.yeetVx * dt;
-        const yy = e.y + e.yeetVy * dt;
+        const yDist = Math.hypot(e.yeetVx * dt, e.yeetVy * dt);
+        const ySteps = Math.max(1, Math.ceil(yDist / 0.2));
+        const subDt = dt / ySteps;
         const radY = 0.38;
         let hitWallY = false;
-        if (!isWall(yx + Math.sign(e.yeetVx) * radY, e.y, layerIndex)) e.x = yx;
-        else hitWallY = true;
-        if (!isWall(e.x, yy + Math.sign(e.yeetVy) * radY, layerIndex)) e.y = yy;
-        else hitWallY = true;
+        let hitBarrelY = false;
+        for (let ys = 0; ys < ySteps; ys++) {
+          const yx = e.x + e.yeetVx * subDt;
+          const yy = e.y + e.yeetVy * subDt;
+          if (!isEnemyWall(yx + Math.sign(e.yeetVx) * radY, e.y, layerIndex)) e.x = yx;
+          else hitWallY = true;
+          if (!isEnemyWall(e.x, yy + Math.sign(e.yeetVy) * radY, layerIndex)) e.y = yy;
+          else hitWallY = true;
+
+          for (const b of (L.barrels || [])) {
+            if (!b.exploded && Math.hypot(b.x - e.x, b.y - e.y) < 0.95) {
+              e.yeetTimer = 0;
+              explodeBarrel(b, 0, true);
+              hitBarrelY = true;
+              break;
+            }
+          }
+          if (hitBarrelY || hitWallY || e.cheered) break;
+        }
 
         e.yeetVx *= Math.max(0, 1 - dt * 3.0);
         e.yeetVy *= Math.max(0, 1 - dt * 3.0);
-
-        for (const b of (L.barrels || [])) {
-          if (!b.exploded && Math.hypot(b.x - e.x, b.y - e.y) < 0.95) {
-            e.yeetTimer = 0;
-            explodeBarrel(b, 0, true);
-            break;
-          }
-        }
-        if (e.cheered) continue;
+        if (e.cheered || hitBarrelY) continue;
 
         if (hitWallY && !e.isBoss) {
           e.yeetTimer = 0;
@@ -1713,7 +2057,8 @@
       const dyE = player.y - e.y;
       const dist = Math.hypot(dxE, dyE);
       const sightRange = e.isCritter ? (e.aggroRange || 9.5) : 16.0;
-      const canSee = dist < sightRange && hasLineOfSight(e.x, e.y, player.x, player.y, layerIndex);
+      // Waterfall tile 16 blocks enemy vision so the hidden grotto is a true secret hideout!
+      const canSee = dist < sightRange && hasLineOfSight(e.x, e.y, player.x, player.y, layerIndex, true);
 
       if (e.isCritter) {
         if (canSee && !e.critterAggro) alertCritter(e, true);
@@ -1735,7 +2080,7 @@
         }
         vx = Math.cos(e.wanderAngle) * (e.speed * 0.45);
         vy = Math.sin(e.wanderAngle) * (e.speed * 0.45);
-        if (isWall(e.x + vx * 0.5, e.y + vy * 0.5, layerIndex)) e.wanderAngle += Math.PI * 0.75;
+        if (isEnemyWall(e.x + vx * 0.5, e.y + vy * 0.5, layerIndex)) e.wanderAngle += Math.PI * 0.75;
       } else if (e.kind === 'creeper') {
         if (e.sneezeWindup > 0) {
           e.sneezeWindup -= dt;
@@ -1745,7 +2090,7 @@
             spawnShockwave(e.x, e.y, 1.9, '#22c55e', 0.35);
             spawnParticles(e.x, e.y, ['#22c55e', '#facc15', '#ef4444', '#ffffff'], 42);
             spawnFloatText(e.x, e.y, '💥 TNT KABOOM!!', '#4ade80');
-            if (dist < 3.0 && hasLineOfSight(e.x, e.y, player.x, player.y, layerIndex)) bonkPlayer(e.x, e.y);
+            if (dist < 3.0 && hasLineOfSight(e.x, e.y, player.x, player.y, layerIndex, true)) bonkPlayer(e.x, e.y);
             let friendlyHits = 0;
             for (const other of enemies.slice()) {
               if (other === e || other.cheered || other.layer !== layerIndex) continue;
@@ -1767,10 +2112,10 @@
             for (const b of (L.barrels || [])) {
               if (!b.exploded && b.fuseTimer <= 0 && Math.hypot(b.x - e.x, b.y - e.y) < 3.8) b.fuseTimer = 0.1;
             }
-            e.sneezeCooldown = 2.4;
+            e.sneezeCooldown = 2.6;
           }
         } else if (dist < 2.6 && e.sneezeCooldown <= 0 && canSee) {
-          e.sneezeWindup = 1.1;
+          e.sneezeWindup = 1.45;
           audio.playCritterAggro('creeper');
           spawnFloatText(e.x, e.y, 'PRIMED... 💣', '#ef4444');
         } else if (dist > 1.3) {
@@ -1786,20 +2131,20 @@
           vy = Math.sin(strafe) * e.speed * 0.75;
         }
       } else if (e.kind === 'bee') {
-        const angToPlayer = Math.atan2(dyE, dxE) + Math.sin(time * 6 + e.bobOffset) * 0.55;
+        const angToPlayer = Math.atan2(dyE, dxE) + Math.sin(time * 5 + e.bobOffset) * 0.34;
         vx = Math.cos(angToPlayer) * e.speed;
         vy = Math.sin(angToPlayer) * e.speed;
       } else if (e.kind === 'spider' || e.kind === 'wolf' || e.kind === 'shark') {
-        // Distinct Cyber Shark Lunge + Spider/Wolf Pounce!
+        // Distinct Cyber Shark Lunge + Spider/Wolf Pounce (readable 1.35x burst for 9-12s!)
         e.leapTimer -= dt;
-        if (e.leapTimer <= 0 && dist < 5.8 && dist > 1.4 && canSee) {
-          e.leapTimer = 2.2 + Math.random() * 1.1;
+        if (e.leapTimer <= 0 && dist < 5.6 && dist > 1.5 && canSee) {
+          e.leapTimer = 2.8 + Math.random() * 1.2;
           e.leapAir = 1.0;
           if (e.isCritter) audio.playCritterAggro(e.kind);
           else audio.playDash();
           spawnFloatText(e.x, e.y, e.kind === 'shark' ? 'SHARK LUNGE! 🦈' : (e.kind === 'spider' ? 'LUNGE! 🕷️' : 'POUNCE! 🐺'), '#38bdf8');
         }
-        const burst = e.leapAir > 0 ? 1.8 : 1.0;
+        const burst = e.leapAir > 0 ? 1.35 : 1.0;
         if (dist > 0.95) { vx = (dxE / dist) * e.speed * burst; vy = (dyE / dist) * e.speed * burst; }
       } else if (dist > (e.isBoss ? 2.4 : 1.0)) {
         vx = (dxE / dist) * e.speed;
@@ -1812,29 +2157,29 @@
         const oy = e.y - other.y;
         const od = Math.hypot(ox, oy);
         if (od > 0.001 && od < 1.15) {
-          vx += (ox / od) * 1.3;
-          vy += (oy / od) * 1.3;
+          vx += (ox / od) * 0.78;
+          vy += (oy / od) * 0.78;
         }
       }
 
       const mx = vx * dt;
       const my = vy * dt;
       const rad = 0.38;
-      if (!isWall(e.x + mx + Math.sign(mx) * rad, e.y, layerIndex)) e.x += mx;
-      if (!isWall(e.x, e.y + my + Math.sign(my) * rad, layerIndex)) e.y += my;
+      if (!isEnemyWall(e.x + mx + Math.sign(mx) * rad, e.y, layerIndex)) e.x += mx;
+      if (!isEnemyWall(e.x, e.y + my + Math.sign(my) * rad, layerIndex)) e.y += my;
 
-      const canContactBonk = e.dizzyTimer <= 0 && (!e.isCritter || e.critterAggro) && e.kind !== 'creeper';
+      const canContactBonk = e.dizzyTimer <= 0 && e.freezeTimer <= 0 && (!e.isCritter || e.critterAggro) && e.kind !== 'creeper';
       if (canContactBonk && dist < (e.isBoss ? 1.1 : 0.74)) {
         bonkPlayer(e.x, e.y);
       }
 
-      // Telegraphed Ranged Attacks + Zapper Dual-Burst + Cannon-Bot Mortars + Boss Phase 3 Barrage!
-      if (e.shoots && canSee && e.dizzyTimer <= 0 && (!e.isCritter || e.critterAggro)) {
+      // Fair, Telegraphed Ranged Attacks (0.55s golden flash so kids can dodge or Kick-Bounce shots back!)
+      if (e.shoots && canSee && e.dizzyTimer <= 0 && e.freezeTimer <= 0 && (!e.isCritter || e.critterAggro)) {
         if (e.burstLeft > 0) {
           e.burstTick -= dt;
           if (e.burstTick <= 0) {
             e.burstLeft--;
-            e.burstTick = 0.14;
+            e.burstTick = 0.18;
             fireEnemyVolley(e, dxE, dyE);
           }
         } else if (e.chargeTimer > 0) {
@@ -1843,16 +2188,16 @@
             fireEnemyVolley(e, dxE, dyE);
             if (e.kind === 'zapper') {
               e.burstLeft = 1;
-              e.burstTick = 0.14;
+              e.burstTick = 0.18;
             }
             e.shootTimer = e.isBoss
-              ? (e.bossPhase >= 3 ? 1.05 : (e.bossPhase === 2 ? 1.35 : 1.7))
-              : (e.kind === 'llama' ? 2.0 : (e.kind === 'cannonbot' ? 2.4 : 2.1));
+              ? (e.bossPhase >= 3 ? 1.25 : (e.bossPhase === 2 ? 1.55 : 1.95))
+              : (e.kind === 'llama' ? 2.5 : (e.kind === 'cannonbot' ? 2.9 : 2.6));
           }
         } else {
           e.shootTimer -= dt;
           if (e.shootTimer <= 0) {
-            e.chargeTimer = 0.38; // Bright charging glint before firing!
+            e.chargeTimer = 0.55; // Bright 0.55s charging glint before firing!
           }
         }
       } else {
@@ -1919,8 +2264,14 @@
     audio.playBonk();
     updateHud();
 
+    if (player.hp > 0 && player.hp <= 2 && !coachFlags.lowHp) {
+      coachFlags.lowHp = true;
+      showMascot('❤️ LOW HEALTH! Blast monsters to make them drop green ❤️ +1 HP cells, or grab the Mega Supply Crate!', 5.8);
+    }
+
     if (player.hp <= 0) {
       mode = 'nap';
+      audio.setPaused(true);
       clearInputs();
       if (document.pointerLockElement) document.exitPointerLock();
       napScreen.classList.remove('hidden');
@@ -1928,6 +2279,7 @@
   }
 
   function completeStage() {
+    audio.setPaused(true);
     audio.playVictory();
     clearInputs();
     if (document.pointerLockElement) document.exitPointerLock();
@@ -1944,17 +2296,17 @@
       document.getElementById('clear-desc').textContent = stage.clearDesc;
       document.getElementById('clear-stats').innerHTML = `
         <span>⭐ Score: ${score}</span>
-        <span>⚡ Beasts KO'd: ${beastsKod}/${beastsTotal}</span>
-        <span>🌟 Secrets: ${sec.found}/${sec.total}</span>
-        <span>🔋 Power: ${player.hp}/${player.maxHp}</span>
+        <span>🐾 Beasts Blasted: ${beastsKod}/${beastsTotal}</span>
+        <span>🌟 Secret Stars: ${sec.found}/${sec.total}</span>
+        <span>❤️ Health: ${player.hp}/${player.maxHp}</span>
       `;
       stageClearScreen.classList.remove('hidden');
     } else {
       mode = 'victory';
       document.getElementById('victory-stats').innerHTML = `
         <span>⭐ Final Score: ${score}</span>
-        <span>⚡ Beasts KO'd: ${beastsKod}/${beastsTotal}</span>
-        <span>🌟 Secrets: ${sec.found}/${sec.total}</span>
+        <span>🐾 Beasts Blasted: ${beastsKod}/${beastsTotal}</span>
+        <span>🌟 Secret Stars: ${sec.found}/${sec.total}</span>
         <span>🏆 Arenas Cleared: 3/3</span>
       `;
       victoryScreen.classList.remove('hidden');
@@ -2216,13 +2568,97 @@
     }
   }
 
+  // Spectacular Multi-Frame Warp Vortex Transition Overlay so kids unmistakably feel & understand teleports!
+  function renderWarpVortex() {
+    const wf = player.warpFlash;
+    if (wf <= 0) return;
+    const cx = W / 2;
+    const cy = H / 2;
+    const goingUp = player.warpColor === '#22d3ee';
+    const primary = goingUp ? '#22d3ee' : '#a855f7';
+    const secondary = goingUp ? '#38bdf8' : '#ec4899';
+
+    ctx.save();
+    // Translucent cosmic tunnel wash
+    const bgGrad = ctx.createRadialGradient(cx, cy, 30, cx, cy, W * 0.65);
+    bgGrad.addColorStop(0, `rgba(255, 255, 255, ${wf * 0.42})`);
+    bgGrad.addColorStop(0.45, goingUp ? `rgba(14, 165, 233, ${wf * 0.55})` : `rgba(147, 51, 234, ${wf * 0.55})`);
+    bgGrad.addColorStop(1, `rgba(2, 6, 23, ${wf * 0.72})`);
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    // 24 radial hyper-speed comic warp lines streaking outward from screen center!
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 24; i++) {
+      const ang = (i / 24) * Math.PI * 2 + (1 - wf) * (goingUp ? 2.4 : -2.4);
+      const rIn = 65 + ((1 - wf) * 260 + (i % 3) * 45) % 240;
+      const rOut = rIn + 110 + (i % 4) * 35;
+      ctx.strokeStyle = i % 2 === 0 ? '#ffffff' : primary;
+      ctx.globalAlpha = wf * 0.85;
+      ctx.lineWidth = i % 3 === 0 ? 5 : 3;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(ang) * rIn, cy + Math.sin(ang) * rIn);
+      ctx.lineTo(cx + Math.cos(ang) * rOut, cy + Math.sin(ang) * rOut);
+      ctx.stroke();
+    }
+
+    // Concentric spinning neon vortex portal rings!
+    for (let k = 0; k < 4; k++) {
+      const ringProg = ((1 - wf) * 1.8 + k * 0.25) % 1;
+      const rr = 55 + ringProg * (W * 0.52);
+      ctx.strokeStyle = k % 2 === 0 ? primary : secondary;
+      ctx.globalAlpha = wf * (1 - ringProg * 0.7) * 0.9;
+      ctx.lineWidth = 8 - k * 1.2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rr, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Bold unmistakable center-top Arrival Banner explaining exactly what happened!
+    ctx.globalAlpha = Math.min(1, wf * 1.65);
+    const titleText = player.warpLabel || (goingUp ? '⬆️ TELEPORTED TO FLOOR 2!' : '⬇️ TELEPORTED TO FLOOR 1!');
+    const subText = player.warpSub || '';
+    ctx.font = '900 26px "Trebuchet MS", sans-serif';
+    const titleW = ctx.measureText(titleText).width;
+    ctx.font = '800 13.5px "Trebuchet MS", sans-serif';
+    const subW = subText ? ctx.measureText(subText).width : 0;
+    const tw = Math.min(W - 40, Math.max(titleW, subW, 420) + 44);
+    const bh = subText ? 74 : 48;
+    const bx = cx - tw / 2;
+    const by = H * 0.22 - bh / 2;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+    ctx.strokeStyle = primary;
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.roundRect(bx, by, tw, bh, 18); ctx.fill(); ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '900 26px "Trebuchet MS", sans-serif';
+    ctx.fillStyle = '#facc15';
+    ctx.fillText(titleText, cx, subText ? by + 26 : by + bh / 2);
+    if (subText) {
+      ctx.font = '800 13.5px "Trebuchet MS", sans-serif';
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillText(subText, cx, by + 54);
+    }
+    ctx.restore();
+  }
+
   function render() {
     if (!stage) return;
     const L = curLayer();
     const m = L.map;
     const horizonY = getHorizonY();
+    const TEX_SIZE = window.CartoonArt.TEX_SIZE;
 
     ctx.save();
+    // Brief dynamic warp zoom pulse + strafe tilt + impact shake
+    if (player.warpFlash > 0.02) {
+      const zScale = 1 + player.warpFlash * 0.085;
+      ctx.translate(W / 2, H / 2);
+      ctx.scale(zScale, zScale);
+      ctx.translate(-W / 2, -H / 2);
+    }
     if (Math.abs(player.strafeRoll) > 0.001) {
       ctx.translate(W / 2, H / 2);
       ctx.rotate(player.strafeRoll);
@@ -2236,6 +2672,7 @@
     drawSkyAndPerspectiveFloor(horizonY);
 
     const zBuffer = new Float32Array(NUM_RAYS);
+    const waterfallHits = new Array(NUM_RAYS).fill(null);
     const dirX = Math.cos(player.angle);
     const dirY = Math.sin(player.angle);
     const tanHalf = Math.tan(FOV / 2);
@@ -2265,8 +2702,27 @@
         steps++;
         if (sideDistX < sideDistY) { sideDistX += deltaDistX; mapX += stepX; side = 0; }
         else { sideDistY += deltaDistY; mapY += stepY; side = 1; }
-        if (mapY >= 0 && mapY < m.length && mapX >= 0 && mapX < m[0].length) hit = m[mapY][mapX];
-        else hit = 1;
+        let cell = 1;
+        if (mapY >= 0 && mapY < m.length && mapX >= 0 && mapX < m[0].length) cell = m[mapY][mapX];
+        // Record translucent walk-through Waterfall Curtain (Tile 16) and keep marching to the solid cave wall behind!
+        if (cell === 16) {
+          if (!waterfallHits[i]) {
+            const wfDist = Math.max(0.22, side === 0 ? sideDistX - deltaDistX : sideDistY - deltaDistY);
+            let wfWallX = side === 0 ? player.y + wfDist * rayDirY : player.x + wfDist * rayDirX;
+            wfWallX -= Math.floor(wfWallX);
+            let wfTexX = Math.floor(wfWallX * TEX_SIZE);
+            if ((side === 0 && rayDirX < 0) || (side === 1 && rayDirY > 0)) wfTexX = TEX_SIZE - 1 - wfTexX;
+            const wfH = Math.min(H * 2.0, WALL_SCALE / wfDist);
+            waterfallHits[i] = {
+              perpDist: wfDist,
+              texX: wfTexX,
+              wallH: wfH,
+              drawStart: horizonY - wfH / 2,
+            };
+          }
+          continue;
+        }
+        hit = cell;
       }
 
       const perpDist = Math.max(0.15, side === 0 ? sideDistX - deltaDistX : sideDistY - deltaDistY);
@@ -2277,14 +2733,14 @@
 
       let wallX = side === 0 ? player.y + perpDist * rayDirY : player.x + perpDist * rayDirX;
       wallX -= Math.floor(wallX);
-      let texX = Math.floor(wallX * window.CartoonArt.TEX_SIZE);
+      let texX = Math.floor(wallX * TEX_SIZE);
       if ((side === 0 && rayDirX < 0) || (side === 1 && rayDirY > 0)) {
-        texX = window.CartoonArt.TEX_SIZE - 1 - texX;
+        texX = TEX_SIZE - 1 - texX;
       }
 
       const isOpenRailing = hit >= 13 && hit <= 15;
       const tex = textures[hit] || textures[1];
-      ctx.drawImage(tex, texX, 0, 1, window.CartoonArt.TEX_SIZE, i * STRIP_W, drawStart, STRIP_W + 0.6, wallH);
+      ctx.drawImage(tex, texX, 0, 1, TEX_SIZE, i * STRIP_W, drawStart, STRIP_W + 0.6, wallH);
 
       if (!isOpenRailing) {
         if (side === 1) {
@@ -2303,14 +2759,15 @@
     const sprites = [];
     for (const tp of L.teleporters) sprites.push({ type: 'prop', data: tp, x: tp.x, y: tp.y, scale: 1.25 });
     for (const jp of L.jumpPads) sprites.push({ type: 'prop', data: jp, x: jp.x, y: jp.y, scale: 0.85 });
-    for (const pw of L.powerups) if (!pw.collected) sprites.push({ type: 'prop', data: pw, x: pw.x, y: pw.y, scale: 0.82 });
+    for (const pw of L.powerups) if (!pw.collected) sprites.push({ type: 'prop', data: pw, x: pw.x, y: pw.y, scale: 0.84 });
+    for (const dr of (L.drops || [])) if (!dr.collected) sprites.push({ type: 'prop', data: dr, x: dr.x, y: dr.y, scale: 0.82 });
     for (const b of (L.barrels || [])) if (!b.exploded) sprites.push({ type: 'prop', data: b, x: b.x, y: b.y, scale: 0.9 });
     for (const pn of (L.pinatas || [])) if (!pn.smashed) sprites.push({ type: 'prop', data: pn, x: pn.x, y: pn.y, scale: 0.9 });
-    for (const dk of (L.secrets || [])) if (!dk.collected) sprites.push({ type: 'prop', data: dk, x: dk.x, y: dk.y, scale: 0.8 });
+    for (const dk of (L.secrets || [])) if (!dk.collected) sprites.push({ type: 'prop', data: dk, x: dk.x, y: dk.y, scale: 0.82 });
     for (const sc of L.scenicProps) sprites.push({ type: 'prop', data: sc, x: sc.x, y: sc.y, scale: 1.32 });
     if (giftBox && !giftBox.collected && giftBox.layer === layerIndex) sprites.push({ type: 'prop', data: giftBox, x: giftBox.x, y: giftBox.y, scale: 0.88 });
     if (portal && portal.layer === layerIndex) sprites.push({ type: 'prop', data: portal, x: portal.x, y: portal.y, scale: 1.35 });
-    for (const c of L.cupcakes) if (!c.collected) sprites.push({ type: 'prop', data: c, x: c.x, y: c.y, scale: 0.68 });
+    for (const c of L.cupcakes) if (!c.collected) sprites.push({ type: 'prop', data: c, x: c.x, y: c.y, scale: 0.72 });
     for (const e of enemies) {
       if (e.layer !== layerIndex) continue;
       if (!e.cheered || e.cheerFloat < 0.72) {
@@ -2328,6 +2785,9 @@
 
     const invDet = 1.0 / (planeX * dirY - dirX * planeY);
 
+    // Prepare projected sprites and partition into Behind-Waterfall (Pass A) vs Front-of-Waterfall (Pass C)!
+    const behindWfSprites = [];
+    const frontWfSprites = [];
     for (const s of sprites) {
       if (s.dist < 0.25) continue;
       const sx = s.x - player.x;
@@ -2359,13 +2819,28 @@
       }
       if (visLeft === -1) continue;
 
+      const centerRay = Math.max(visLeft, Math.min(visRight, Math.floor(screenX / STRIP_W)));
+      const behindWf = Boolean(waterfallHits[centerRay] && transformY > waterfallHits[centerRay].perpDist);
+      const occluded = visLeft > startRay || visRight < endRay;
+      const item = { s, screenX, spriteSize, transformY, visLeft, visRight, occluded };
+      if (behindWf) behindWfSprites.push(item);
+      else frontWfSprites.push(item);
+    }
+
+    function drawProjectedSprite(item) {
+      const { s, screenX, spriteSize, transformY, visLeft, visRight, occluded } = item;
       const perpDist = transformY;
-      const screenY = horizonY + (s.type === 'prop' && s.data.kind === 'cupcake' ? spriteSize * 0.22 : 0);
+      const dropLift = (s.type === 'prop' && s.data.z) ? (s.data.z * WALL_SCALE * 0.25) / perpDist : 0;
+      const isFloorPickup = s.type === 'prop' && (s.data.kind === 'cupcake' || s.data.kind === 'hp_cell' || s.data.isDrop);
+      const screenY = horizonY + (isFloorPickup ? spriteSize * 0.18 : 0) - dropLift;
 
       ctx.save();
-      ctx.beginPath();
-      ctx.rect(visLeft * STRIP_W, 0, (visRight - visLeft + 1) * STRIP_W, H);
-      ctx.clip();
+      // Only clip horizontally when actually partially hidden behind a wall — keeps wide 3D prop labels 100% unchopped!
+      if (occluded) {
+        ctx.beginPath();
+        ctx.rect(visLeft * STRIP_W, 0, (visRight - visLeft + 1) * STRIP_W, H);
+        ctx.clip();
+      }
 
       if (s.type === 'critter') {
         window.CartoonArt.drawBlockyCritter(ctx, screenX, screenY + spriteSize * 0.1, spriteSize, s.data, time);
@@ -2399,11 +2874,47 @@
         ctx.fillStyle = ft.color;
         ctx.fillText(ft.text, screenX, ty);
       }
-
       ctx.restore();
     }
 
-    // Draw 3D Electric Lightning Beams (Shock-Railgun & BFG-Nova Tethers!)
+    // PASS A: Draw sprites hidden BEHIND the shimmering Waterfall Curtain (treasure glimmers through!)
+    for (const item of behindWfSprites) drawProjectedSprite(item);
+
+    // PASS B: Draw animated downward-scrolling Semi-Transparent Shimmering Waterfall Curtain (Tile 16)!
+    const wfTex = textures[16];
+    if (wfTex) {
+      const scrollY = Math.floor((time * 180) % TEX_SIZE);
+      const topSrcY = (TEX_SIZE - scrollY) % TEX_SIZE;
+      const slice1H = TEX_SIZE - topSrcY;
+      const slice2H = TEX_SIZE - slice1H;
+      ctx.save();
+      for (let i = 0; i < NUM_RAYS; i++) {
+        const wf = waterfallHits[i];
+        if (!wf || wf.perpDist >= zBuffer[i]) continue;
+        const xPos = i * STRIP_W;
+        const wSpan = STRIP_W + 0.7;
+        const h1 = wf.wallH * (slice1H / TEX_SIZE);
+        ctx.globalAlpha = 0.66;
+        if (slice1H > 0) {
+          ctx.drawImage(wfTex, wf.texX, topSrcY, 1, slice1H, xPos, wf.drawStart, wSpan, h1 + 0.5);
+        }
+        if (slice2H > 0) {
+          ctx.drawImage(wfTex, wf.texX, 0, 1, slice2H, xPos, wf.drawStart + h1, wSpan, wf.wallH - h1 + 0.5);
+        }
+        // Bright sparkling cartoon foam caps at waterfall top & splash pool base
+        ctx.globalAlpha = 0.85;
+        ctx.fillStyle = '#e0f2fe';
+        const foamH = Math.max(3, wf.wallH * 0.055);
+        ctx.fillRect(xPos, wf.drawStart, wSpan, foamH);
+        ctx.fillRect(xPos, wf.drawStart + wf.wallH - foamH * 1.15, wSpan, foamH * 1.15);
+      }
+      ctx.restore();
+    }
+
+    // PASS C: Draw all sprites IN FRONT OF waterfalls cleanly on top!
+    for (const item of frontWfSprites) drawProjectedSprite(item);
+
+    // Draw 3D Electric Lightning Beams (Shock-Railgun & Mega-Nova Tethers!)
     renderBeams(horizonY, dirX, dirY, planeX, planeY, invDet, zBuffer);
 
     // Dynamic Action Atmosphere
@@ -2416,7 +2927,7 @@
       ctx.beginPath(); ctx.arc(ax, ay, 2.5 + (i % 3), 0, Math.PI * 2); ctx.fill();
     }
 
-    // Directional Crimson Hit-Arcs around Crosshair!
+    // Directional Crimson Hit-Arcs around Crosshair + Hero Blaster Viewmodel!
     if (mode === 'playing') {
       renderDamageArcs();
       const wp = WEAPONS[currentWeaponIdx];
@@ -2435,11 +2946,35 @@
       ctx.strokeRect(0, 0, W, H);
     }
 
-    if (player.warpFlash > 0) {
-      ctx.fillStyle = player.warpColor;
-      ctx.globalAlpha = player.warpFlash * 0.55;
+    // Refreshing Waterfall Splash Screen Mist & Droplets!
+    if (player.waterSplash > 0) {
+      ctx.save();
+      ctx.strokeStyle = `rgba(34, 211, 238, ${player.waterSplash * 0.72})`;
+      ctx.lineWidth = 24;
+      ctx.strokeRect(0, 0, W, H);
+      ctx.fillStyle = `rgba(103, 232, 249, ${player.waterSplash * 0.22})`;
       ctx.fillRect(0, 0, W, H);
-      ctx.globalAlpha = 1;
+      ctx.fillStyle = `rgba(224, 242, 254, ${player.waterSplash * 0.85})`;
+      for (let d = 0; d < 16; d++) {
+        const dx = ((d * 83 + 47) % W);
+        const dy = ((d * 61 + (1 - player.waterSplash) * 260) % H);
+        ctx.beginPath(); ctx.ellipse(dx, dy, 4 + (d % 4), 8 + (d % 5) * 2, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Icy Freeze Blast Frost Flash!
+    if (player.freezeFlash > 0) {
+      ctx.strokeStyle = `rgba(103, 232, 249, ${player.freezeFlash * 0.8})`;
+      ctx.lineWidth = 26;
+      ctx.strokeRect(0, 0, W, H);
+      ctx.fillStyle = `rgba(186, 230, 253, ${player.freezeFlash * 0.18})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    // Spectacular Multi-Frame Warp Vortex Transition Overlay!
+    if (player.warpFlash > 0) {
+      renderWarpVortex();
     }
 
     if (player.bonkShake > 0) {
@@ -2451,67 +2986,144 @@
     renderMinimap();
   }
 
+  // HUGE, Kid-Readable Square-Cell Minimap Radar (220x180, Zero Color Collisions, Big FOV Cone!)
   function renderMinimap() {
     if (!layersState.length || minimapFrame.classList.contains('hidden')) return;
     const L = curLayer();
     const m = L.map;
     const rows = m.length;
     const cols = m[0].length;
-    const cellW = miniCanvas.width / cols;
-    const cellH = miniCanvas.height / rows;
+    const cw = miniCanvas.width;
+    const ch = miniCanvas.height;
+    const cell = Math.min(cw / cols, ch / rows);
+    const offX = (cw - cols * cell) * 0.5;
+    const offY = (ch - rows * cell) * 0.5;
+    const mx = (wx) => offX + wx * cell;
+    const my = (wy) => offY + wy * cell;
 
     miniCtx.fillStyle = '#020617';
-    miniCtx.fillRect(0, 0, miniCanvas.width, miniCanvas.height);
+    miniCtx.fillRect(0, 0, cw, ch);
 
+    // Draw crisp square map tiles with zero color collision
+    const wfPulse = Math.sin(time * 8) > 0 ? '#22d3ee' : '#67e8f9';
     for (let y = 0; y < rows; y++) {
       for (let x = 0; x < cols; x++) {
         const tile = m[y][x];
         if (tile === 0) miniCtx.fillStyle = layerIndex === 1 ? '#1e3a8a' : '#1e293b';
-        else if (tile >= 13 && tile <= 15) miniCtx.fillStyle = '#38bdf8';
+        else if (tile === 16) miniCtx.fillStyle = wfPulse; // Shimmering aqua Waterfall Curtain clue!
+        else if (tile >= 13 && tile <= 15) miniCtx.fillStyle = '#818cf8'; // Indigo Floor-2 railing
         else miniCtx.fillStyle = '#64748b';
-        miniCtx.fillRect(x * cellW, y * cellH, cellW - 0.3, cellH - 0.3);
+        miniCtx.fillRect(offX + x * cell, offY + y * cell, cell - 0.5, cell - 0.5);
       }
     }
 
-    for (const tp of L.teleporters) {
-      miniCtx.fillStyle = tp.kind === 'warp_pad' ? '#22c55e' : '#38bdf8';
-      miniCtx.beginPath(); miniCtx.arc(tp.x * cellW, tp.y * cellH, 3.6, 0, Math.PI * 2); miniCtx.fill();
-    }
-
-    if (portal && portal.layer === layerIndex) {
-      const pr = portal.unlocked ? 4.4 + Math.sin(time * 8) * 1.2 : 3.2;
-      miniCtx.fillStyle = portal.unlocked ? '#38bdf8' : '#94a3b8';
-      miniCtx.beginPath(); miniCtx.arc(portal.x * cellW, portal.y * cellH, pr, 0, Math.PI * 2); miniCtx.fill();
-    }
-
+    // Blast Barrels (small dark-bordered red squares)
     for (const b of (L.barrels || [])) {
       if (b.exploded) continue;
       miniCtx.fillStyle = '#ef4444';
-      miniCtx.fillRect(b.x * cellW - 1.5, b.y * cellH - 1.5, 3.0, 3.0);
+      miniCtx.strokeStyle = '#020617'; miniCtx.lineWidth = 1;
+      miniCtx.fillRect(mx(b.x) - 2.3, my(b.y) - 2.3, 4.6, 4.6);
+      miniCtx.strokeRect(mx(b.x) - 2.3, my(b.y) - 2.3, 4.6, 4.6);
     }
+
+    // Loot Crates (Pinatas) & Mega Supply Armory Crate
     for (const pn of (L.pinatas || [])) {
       if (pn.smashed) continue;
+      miniCtx.fillStyle = '#f59e0b';
+      miniCtx.fillRect(mx(pn.x) - 2.5, my(pn.y) - 2.5, 5.0, 5.0);
+    }
+    if (giftBox && !giftBox.collected && giftBox.layer === layerIndex) {
       miniCtx.fillStyle = '#facc15';
-      miniCtx.fillRect(pn.x * cellW - 1.5, pn.y * cellH - 1.5, 3.0, 3.0);
+      miniCtx.strokeStyle = '#ef4444'; miniCtx.lineWidth = 1.6;
+      miniCtx.fillRect(mx(giftBox.x) - 3.5, my(giftBox.y) - 3.5, 7, 7);
+      miniCtx.strokeRect(mx(giftBox.x) - 3.5, my(giftBox.y) - 3.5, 7, 7);
     }
 
+    // Visible Powerups, Health Cells & Random Monster Loot Drops!
+    const allLoot = [...(L.powerups || []), ...(L.drops || []), ...(L.cupcakes || [])];
+    for (const lt of allLoot) {
+      if (lt.collected) continue;
+      const lx = mx(lt.x);
+      const ly = my(lt.y);
+      if (lt.kind === 'hp_cell' || lt.kind === 'cupcake') {
+        miniCtx.fillStyle = '#4ade80';
+        miniCtx.fillRect(lx - 3, ly - 1.1, 6, 2.2);
+        miniCtx.fillRect(lx - 1.1, ly - 3, 2.2, 6);
+      } else {
+        miniCtx.fillStyle = lt.kind === 'freeze' ? '#67e8f9' : '#fde047';
+        miniCtx.beginPath(); miniCtx.arc(lx, ly, 3.0, 0, Math.PI * 2); miniCtx.fill();
+      }
+    }
+
+    // Iconic Single Sky Lift (Pulsing Cyan/Purple Diamond Badge + ▲ / ▼ arrow!)
+    for (const tp of L.teleporters) {
+      const tx = mx(tp.x);
+      const ty = my(tp.y);
+      const goingUp = tp.kind === 'stairs_up';
+      const pulse = 6.5 + Math.sin(time * 7) * 1.2;
+      miniCtx.save();
+      miniCtx.translate(tx, ty);
+      miniCtx.fillStyle = goingUp ? '#22d3ee' : '#a855f7';
+      miniCtx.strokeStyle = '#ffffff'; miniCtx.lineWidth = 1.6;
+      miniCtx.beginPath();
+      miniCtx.moveTo(0, -pulse); miniCtx.lineTo(pulse, 0); miniCtx.lineTo(0, pulse); miniCtx.lineTo(-pulse, 0);
+      miniCtx.closePath(); miniCtx.fill(); miniCtx.stroke();
+      miniCtx.fillStyle = '#020617';
+      miniCtx.font = '900 8px sans-serif';
+      miniCtx.textAlign = 'center'; miniCtx.textBaseline = 'middle';
+      miniCtx.fillText(goingUp ? '▲' : '▼', 0, 0.5);
+      miniCtx.restore();
+    }
+
+    // Exit Portal (Distinct Pulsing Gold Ring when unlocked, Slate Lock when locked!)
+    if (portal && portal.layer === layerIndex) {
+      const px0 = mx(portal.x);
+      const py0 = my(portal.y);
+      const pr = portal.unlocked ? 6.8 + Math.sin(time * 8) * 1.5 : 4.5;
+      miniCtx.fillStyle = portal.unlocked ? '#facc15' : '#64748b';
+      miniCtx.strokeStyle = portal.unlocked ? '#22c55e' : '#0f172a';
+      miniCtx.lineWidth = 2.2;
+      miniCtx.beginPath(); miniCtx.arc(px0, py0, pr, 0, Math.PI * 2); miniCtx.fill(); miniCtx.stroke();
+    }
+
+    // Monsters: Red Circles (Bots), Orange Diamonds (Beasts), Pulsing Purple Ring (Boss), Cyan Ring if Frozen!
     for (const e of enemies) {
       if (e.cheered || e.layer !== layerIndex) continue;
-      miniCtx.fillStyle = e.isBoss ? '#a855f7' : (e.isCritter ? '#f97316' : '#f43f5e');
-      miniCtx.beginPath(); miniCtx.arc(e.x * cellW, e.y * cellH, e.isBoss ? 4.6 : 2.6, 0, Math.PI * 2); miniCtx.fill();
+      const ex = mx(e.x);
+      const ey = my(e.y);
+      miniCtx.save();
+      miniCtx.translate(ex, ey);
+      if (e.isBoss) {
+        const br = 6.5 + Math.sin(time * 8) * 1.2;
+        miniCtx.fillStyle = '#a855f7';
+        miniCtx.strokeStyle = '#facc15'; miniCtx.lineWidth = 2;
+        miniCtx.beginPath(); miniCtx.arc(0, 0, br, 0, Math.PI * 2); miniCtx.fill(); miniCtx.stroke();
+      } else if (e.isCritter) {
+        miniCtx.fillStyle = e.freezeTimer > 0 ? '#67e8f9' : '#f97316';
+        miniCtx.strokeStyle = '#020617'; miniCtx.lineWidth = 1.2;
+        miniCtx.beginPath();
+        miniCtx.moveTo(0, -4.2); miniCtx.lineTo(4.2, 0); miniCtx.lineTo(0, 4.2); miniCtx.lineTo(-4.2, 0);
+        miniCtx.closePath(); miniCtx.fill(); miniCtx.stroke();
+      } else {
+        miniCtx.fillStyle = e.freezeTimer > 0 ? '#67e8f9' : '#f43f5e';
+        miniCtx.strokeStyle = '#020617'; miniCtx.lineWidth = 1.2;
+        miniCtx.beginPath(); miniCtx.arc(0, 0, 4.2, 0, Math.PI * 2); miniCtx.fill(); miniCtx.stroke();
+      }
+      miniCtx.restore();
     }
 
-    const px = player.x * cellW;
-    const py = player.y * cellH;
+    // Big Bold Player Arrow + Bright 100° FOV Vision Cone!
+    const px = mx(player.x);
+    const py = my(player.y);
     miniCtx.save();
     miniCtx.translate(px, py);
     miniCtx.rotate(player.angle);
-    miniCtx.fillStyle = 'rgba(56, 189, 248, 0.3)';
-    miniCtx.beginPath(); miniCtx.moveTo(0, 0); miniCtx.arc(0, 0, 15, -FOV / 2, FOV / 2); miniCtx.closePath(); miniCtx.fill();
+    miniCtx.fillStyle = 'rgba(74, 222, 128, 0.28)';
+    miniCtx.beginPath(); miniCtx.moveTo(0, 0); miniCtx.arc(0, 0, 38, -FOV / 2, FOV / 2); miniCtx.closePath(); miniCtx.fill();
 
     miniCtx.fillStyle = '#4ade80';
-    miniCtx.strokeStyle = '#020617'; miniCtx.lineWidth = 1.2;
-    miniCtx.beginPath(); miniCtx.moveTo(5.5, 0); miniCtx.lineTo(-3.5, -3.5); miniCtx.lineTo(-3.5, 3.5); miniCtx.closePath();
+    miniCtx.strokeStyle = '#ffffff'; miniCtx.lineWidth = 1.8;
+    miniCtx.beginPath(); miniCtx.moveTo(8.5, 0); miniCtx.lineTo(-5.5, -5.2); miniCtx.lineTo(-3.2, 0); miniCtx.lineTo(-5.5, 5.2); miniCtx.closePath();
     miniCtx.fill(); miniCtx.stroke();
     miniCtx.restore();
   }
@@ -2541,10 +3153,7 @@
       document.getElementById('btn-sound').textContent = muted ? '🔇' : '🔊';
     }
     if (e.code === 'KeyH') {
-      const hint = !portal.unlocked
-        ? 'Swap all 8 blasters (1–8)! Watch for enemy charge glints to Right-Click/X PARRY bolts & mortars back!'
-        : 'All bots scrapped! Follow your Compass to the glowing Warp Exit Portal!';
-      showMascot(hint, 5.5);
+      showMascot(getSmartHint(), 6.0);
     }
     if (e.code >= 'Digit1' && e.code <= 'Digit8') {
       selectWeapon(Number(e.code.replace('Digit', '')) - 1);
@@ -2610,11 +3219,13 @@
   function togglePause() {
     if (mode === 'playing') {
       mode = 'paused';
+      audio.setPaused(true);
       clearInputs();
       if (document.pointerLockElement) document.exitPointerLock();
       pauseScreen.classList.remove('hidden');
     } else if (mode === 'paused') {
       mode = 'playing';
+      audio.setPaused(false);
       pauseScreen.classList.add('hidden');
     }
   }
@@ -2666,6 +3277,7 @@
     hud.classList.add('hidden');
     titleScreen.classList.remove('hidden');
     clearInputs();
+    audio.setPaused(false);
     audio.stopMusic();
     mode = 'title';
   }
@@ -2689,10 +3301,7 @@
 
   document.getElementById('btn-hint').addEventListener('click', () => {
     if (mode !== 'playing') return;
-    const hint = !portal.unlocked
-      ? 'Swap all 8 blasters (1–8)! Watch for enemy charge glints to Right-Click/X PARRY bolts & mortars back!'
-      : 'All bots scrapped! Follow your Compass to the glowing Warp Exit Portal!';
-    showMascot(hint, 5.5);
+    showMascot(getSmartHint(), 6.0);
   });
 
   document.getElementById('btn-pause').addEventListener('click', () => togglePause());

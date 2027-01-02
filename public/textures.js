@@ -227,6 +227,51 @@ function buildWallTextures() {
     textures[15] = c;
   }
 
+  // 16: Walk-Through Animated Shimmering Cartoon Waterfall Curtain (Seamless Vertically!)
+  {
+    const c = makeCanvas();
+    const ctx = c.getContext('2d');
+    const grad = ctx.createLinearGradient(0, 0, 256, 0);
+    grad.addColorStop(0, '#0284c7');
+    grad.addColorStop(0.25, '#06b6d4');
+    grad.addColorStop(0.5, '#38bdf8');
+    grad.addColorStop(0.75, '#06b6d4');
+    grad.addColorStop(1, '#0284c7');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 256);
+
+    // Seamless vertical rushing water streams
+    const streamCols = ['#22d3ee', '#67e8f9', '#bae6fd', '#ffffff', '#0ea5e9'];
+    for (let i = 0; i < 16; i++) {
+      const x = i * 16 + 2;
+      ctx.fillStyle = streamCols[i % streamCols.length];
+      ctx.globalAlpha = i % 4 === 3 ? 0.82 : 0.48;
+      ctx.fillRect(x, 0, i % 4 === 3 ? 5 : 9, 256);
+    }
+    // Seamless falling foam streaks & bubbles (wrapped mod 256)
+    ctx.globalAlpha = 0.88;
+    ctx.fillStyle = '#ffffff';
+    for (let i = 0; i < 36; i++) {
+      const bx = (i * 43 + 11) % 244;
+      const by = (i * 67 + 19) % 256;
+      const bh = 18 + (i % 4) * 10;
+      const bw = 5 + (i % 3) * 3;
+      ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 4); ctx.fill();
+      if (by + bh > 256) {
+        ctx.beginPath(); ctx.roundRect(bx, by - 256, bw, bh, 4); ctx.fill();
+      }
+    }
+    // Subtle shimmering cyan sparkle dots
+    ctx.fillStyle = '#ecfeff';
+    for (let i = 0; i < 24; i++) {
+      const sx = (i * 59 + 7) % 248;
+      const sy = (i * 97 + 13) % 256;
+      ctx.beginPath(); ctx.arc(sx, sy, 3.5, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    textures[16] = c;
+  }
+
   return textures;
 }
 
@@ -402,7 +447,7 @@ function drawCartoonEnemy(ctx, x, y, size, enemy, time) {
 
   // Attack Charging Telegraph Glint (signals incoming bolt for skilled Right-Click Parry / C-Hop!)
   if (!enemy.cheered && enemy.chargeTimer > 0) {
-    const prog = Math.min(1, 1 - enemy.chargeTimer / 0.38);
+    const prog = Math.min(1, 1 - enemy.chargeTimer / 0.55);
     const glintR = r * (0.35 + prog * 0.52);
     ctx.save();
     ctx.translate(0, eyeY);
@@ -418,6 +463,25 @@ function drawCartoonEnemy(ctx, x, y, size, enemy, time) {
       else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
     }
     ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+
+  // Sparkling Ice Block when frozen by a Freeze Orb drop!
+  if (!enemy.cheered && enemy.freezeTimer > 0) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(103, 232, 249, 0.48)';
+    ctx.strokeStyle = '#e0f2fe';
+    ctx.lineWidth = Math.max(2.5, size * 0.038);
+    ctx.beginPath(); ctx.roundRect(-r * 1.12, -r * 1.25, r * 2.24, r * 2.35, r * 0.22); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.lineWidth = Math.max(2, size * 0.025);
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.82, -r * 0.95); ctx.lineTo(-r * 0.3, -r * 0.42);
+    ctx.moveTo(r * 0.2, -r * 0.92); ctx.lineTo(r * 0.85, -r * 0.28);
+    ctx.stroke();
+    ctx.font = `${Math.max(12, Math.floor(size * 0.24))}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText('❄️', 0, -r * 1.32);
     ctx.restore();
   }
 
@@ -447,7 +511,7 @@ function drawBlockyCritter(ctx, x, y, size, critter, time) {
 
   ctx.translate(x, y + beeHover + leapLift + hop + (critter.cheered ? koProg * size * 0.2 : 0));
 
-  const puffMult = critter.sneezeWindup > 0 ? 1 + Math.max(0, 1.15 - critter.sneezeWindup) * 0.36 : 1.0;
+  const puffMult = critter.sneezeWindup > 0 ? 1 + Math.max(0, 1.45 - critter.sneezeWindup) * 0.30 : 1.0;
   let scaleX = puffMult * (critter.hitFlash > 0 ? 1.2 : 1);
   let scaleY = puffMult * (critter.hitFlash > 0 ? 0.8 : 1);
   if (critter.cheered) {
@@ -600,6 +664,25 @@ function drawBlockyCritter(ctx, x, y, size, critter, time) {
     ctx.beginPath(); ctx.arc(0, eyeY + r * 0.35, r * (0.28 + Math.sin(time * 30) * 0.08), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   }
 
+  // Sparkling Ice Block when frozen by a Freeze Orb drop!
+  if (!critter.cheered && critter.freezeTimer > 0) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(103, 232, 249, 0.5)';
+    ctx.strokeStyle = '#e0f2fe';
+    ctx.lineWidth = Math.max(2.5, size * 0.038);
+    ctx.beginPath(); ctx.roundRect(-r * 1.15, -r * 1.25, r * 2.3, r * 2.25, r * 0.22); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.lineWidth = Math.max(2, size * 0.025);
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.8, -r * 0.92); ctx.lineTo(-r * 0.28, -r * 0.4);
+    ctx.moveTo(r * 0.2, -r * 0.9); ctx.lineTo(r * 0.8, -r * 0.3);
+    ctx.stroke();
+    ctx.font = `${Math.max(12, Math.floor(size * 0.24))}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText('❄️', 0, -r * 1.32);
+    ctx.restore();
+  }
+
   if (!critter.cheered && critter.hp < critter.maxHp) {
     const bw = r * 1.4;
     const bh = Math.max(5, size * 0.065);
@@ -614,7 +697,26 @@ function drawBlockyCritter(ctx, x, y, size, critter, time) {
   ctx.restore();
 }
 
-// High-Energy Action 3D Props (Blast Barrels, Supply Crates, Med-Cores, Warp Stairs, Jump Pads, Pylons, Turbines!)
+// Helper for crisp, kid-readable floating 3D comic labels above nearby props & random drops
+function drawPropLabel(ctx, label, y, size, bg, fg = '#ffffff') {
+  if (size < 40) return;
+  const fs = Math.max(10, Math.min(16, Math.floor(size * 0.145)));
+  ctx.save();
+  ctx.font = `900 ${fs}px "Trebuchet MS", sans-serif`;
+  const tw = ctx.measureText(label).width + 14;
+  const bh = fs + 8;
+  ctx.fillStyle = bg;
+  ctx.strokeStyle = '#020617';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.roundRect(-tw / 2, y - bh / 2, tw, bh, 8); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = fg;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, 0, y + 0.5);
+  ctx.restore();
+}
+
+// High-Energy Action 3D Props (Blast Barrels, Supply Crates, Med-Cores, Sky Lifts, Random Drops, Jump Pads!)
 function drawCartoonProp(ctx, x, y, size, prop, time) {
   ctx.save();
   ctx.translate(x, y);
@@ -623,7 +725,6 @@ function drawCartoonProp(ctx, x, y, size, prop, time) {
   ctx.lineWidth = Math.max(2.5, size * 0.04);
 
   if (prop.kind === 'pylon') {
-    // Glowing Neon Arena Energy Pylon
     ctx.fillStyle = '#334155';
     ctx.beginPath(); ctx.roundRect(-r * 0.38, -r * 0.4, r * 0.76, r * 1.48, r * 0.14); ctx.fill(); ctx.stroke();
     const glow = 0.7 + Math.sin(time * 7 + prop.x) * 0.3;
@@ -633,7 +734,6 @@ function drawCartoonProp(ctx, x, y, size, prop, time) {
     ctx.globalAlpha = 1;
     ctx.beginPath(); ctx.arc(0, -r * 0.75, r * 0.38, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   } else if (prop.kind === 'turbine') {
-    // Spinning Industrial Turbo Fan Tower
     ctx.fillStyle = '#475569';
     ctx.beginPath(); ctx.roundRect(-r * 0.3, -r * 0.38, r * 0.6, r * 1.45, r * 0.14); ctx.fill(); ctx.stroke();
     ctx.save();
@@ -648,7 +748,6 @@ function drawCartoonProp(ctx, x, y, size, prop, time) {
     ctx.beginPath(); ctx.arc(0, 0, r * 0.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.restore();
   } else if (prop.kind === 'volcano_vent') {
-    // Glowing Molten Magma Crystal Spire
     const pulse = 1 + Math.sin(time * 6 + prop.x) * 0.08;
     ctx.fillStyle = '#292524';
     ctx.beginPath(); ctx.moveTo(-r * 0.62, r * 1.05); ctx.lineTo(-r * 0.25, -r * 0.45); ctx.lineTo(r * 0.25, -r * 0.45); ctx.lineTo(r * 0.62, r * 1.05); ctx.closePath(); ctx.fill(); ctx.stroke();
@@ -656,49 +755,75 @@ function drawCartoonProp(ctx, x, y, size, prop, time) {
     ctx.beginPath(); ctx.moveTo(-r * 0.32 * pulse, 0); ctx.lineTo(0, -r * 1.05 * pulse); ctx.lineTo(r * 0.32 * pulse, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#fde047';
     ctx.beginPath(); ctx.moveTo(-r * 0.14, 0); ctx.lineTo(0, -r * 0.68); ctx.lineTo(r * 0.14, 0); ctx.closePath(); ctx.fill();
-  } else if (prop.kind === 'cupcake') {
-    // Glowing Green-Cyan Med-Core Energy Cell (+1 ⚡ HP!)
+  } else if (prop.kind === 'cupcake' || prop.kind === 'hp_cell') {
+    // Glowing Green Health Cell (+1 ❤️ HP!)
     const bob = Math.sin(time * 6 + prop.x) * r * 0.16;
     ctx.translate(0, bob);
-    ctx.fillStyle = 'rgba(74, 222, 128, 0.36)';
-    ctx.beginPath(); ctx.arc(0, 0, r * 0.96, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(74, 222, 128, 0.38)';
+    ctx.beginPath(); ctx.arc(0, 0, r * 1.0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#0f172a';
-    ctx.beginPath(); ctx.roundRect(-r * 0.64, -r * 0.56, r * 1.28, r * 1.12, r * 0.22); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(-r * 0.66, -r * 0.58, r * 1.32, r * 1.16, r * 0.22); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#22c55e';
     ctx.fillRect(-r * 0.18, -r * 0.38, r * 0.36, r * 0.76);
     ctx.fillRect(-r * 0.38, -r * 0.18, r * 0.76, r * 0.36);
+    drawPropLabel(ctx, '❤️ +1 HP', -r * 1.18, size, '#15803d');
   } else if (prop.kind === 'gift') {
-    // Glowing Red/Gold Overdrive Armory Crate!
+    // Glowing Red/Gold Mega Supply Crate!
     const bob = Math.sin(time * 6) * r * 0.16;
     ctx.translate(0, bob);
-    ctx.fillStyle = 'rgba(250, 204, 21, 0.45)';
-    ctx.beginPath(); ctx.arc(0, 0, r * 1.28, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(250, 204, 21, 0.48)';
+    ctx.beginPath(); ctx.arc(0, 0, r * 1.32, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#ef4444';
     ctx.beginPath(); ctx.roundRect(-r * 0.76, -r * 0.58, r * 1.52, r * 1.24, r * 0.18); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#facc15';
     ctx.fillRect(-r * 0.74, -r * 0.14, r * 1.48, r * 0.34);
     ctx.font = `${Math.max(15, Math.floor(size * 0.34))}px sans-serif`;
     ctx.textAlign = 'center';
-    ctx.fillText('🔥', 0, -r * 0.85);
+    ctx.fillText('🎁', 0, -r * 0.85);
+    drawPropLabel(ctx, '🎁 MEGA SUPPLY!', -r * 1.35, size, '#b91c1c');
   } else if (prop.kind === 'portal') {
-    // Swirling Neon Warp Exit Gate!
-    const colors = ['#ef4444', '#f97316', '#facc15', '#22c55e', '#38bdf8', '#a855f7'];
+    // Swirling Gold/Rainbow Exit Portal!
+    const colors = prop.unlocked
+      ? ['#facc15', '#4ade80', '#38bdf8', '#a855f7', '#f43f5e', '#f97316']
+      : ['#475569', '#64748b', '#334155', '#475569', '#1e293b', '#64748b'];
     for (let i = 0; i < colors.length; i++) {
-      const pr = r * (1.35 - i * 0.18) + Math.sin(time * 7 + i) * 3;
+      const pr = r * (1.38 - i * 0.18) + Math.sin(time * 7 + i) * 3;
       ctx.fillStyle = colors[(i + Math.floor(time * 6)) % colors.length];
-      ctx.beginPath(); ctx.ellipse(0, 0, pr * 0.84, pr * 1.14, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(0, 0, pr * 0.84, pr * 1.16, 0, 0, Math.PI * 2); ctx.fill();
     }
-    ctx.beginPath(); ctx.ellipse(0, 0, r * 1.12, r * 1.46, 0, 0, Math.PI * 2); ctx.stroke();
-    ctx.fillStyle = '#ffffff';
-    ctx.font = `900 ${Math.max(11, Math.floor(size * 0.17))}px "Trebuchet MS", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.fillText(prop.unlocked ? 'WARP EXIT! ⚡' : 'CLEAR BOTS!', 0, 5);
+    ctx.beginPath(); ctx.ellipse(0, 0, r * 1.14, r * 1.48, 0, 0, Math.PI * 2); ctx.stroke();
+    drawPropLabel(
+      ctx,
+      prop.unlocked ? '🏁 EXIT OPEN!' : '🔒 CLEAR BOTS!',
+      -r * 1.62,
+      size,
+      prop.unlocked ? '#16a34a' : '#334155',
+      '#ffffff'
+    );
   } else if (prop.kind === 'stairs_up' || prop.kind === 'stairs_down') {
+    // Iconic Tall Glowing Sky Lift Beam Pad (1 clear lift per floor!)
     const goingUp = prop.kind === 'stairs_up';
-    const spin = time * 5;
-    const archY = goingUp ? -r * 0.62 : r * 0.1;
-    const glowCol = goingUp ? '#38bdf8' : '#a855f7';
-    ctx.fillStyle = goingUp ? 'rgba(56, 189, 248, 0.38)' : 'rgba(168, 85, 247, 0.38)';
+    const spin = time * 5.5;
+    const archY = goingUp ? -r * 0.58 : r * 0.08;
+    const glowCol = goingUp ? '#22d3ee' : '#a855f7';
+
+    // Tall translucent vertical beacon beam so kids spot the Sky Lift across the arena!
+    const beamGrad = ctx.createLinearGradient(0, r * 0.9, 0, -r * 3.4);
+    beamGrad.addColorStop(0, goingUp ? 'rgba(34, 211, 238, 0.55)' : 'rgba(168, 85, 247, 0.55)');
+    beamGrad.addColorStop(1, 'rgba(34, 211, 238, 0)');
+    ctx.fillStyle = beamGrad;
+    ctx.fillRect(-r * 0.65, -r * 3.4, r * 1.3, r * 4.3);
+
+    // Rising/falling animated energy rings inside the beam
+    for (let k = 0; k < 3; k++) {
+      const phase = ((time * 1.4 + k * 0.33) % 1);
+      const ry = goingUp ? r * 0.8 - phase * r * 2.5 : -r * 1.7 + phase * r * 2.5;
+      ctx.strokeStyle = goingUp ? 'rgba(186, 230, 253, 0.9)' : 'rgba(233, 213, 255, 0.9)';
+      ctx.lineWidth = Math.max(2, size * 0.025);
+      ctx.beginPath(); ctx.ellipse(0, ry, r * 0.72, r * 0.2, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+
+    ctx.fillStyle = goingUp ? 'rgba(56, 189, 248, 0.42)' : 'rgba(168, 85, 247, 0.42)';
     ctx.beginPath(); ctx.ellipse(0, archY, r * 1.15, r * 0.95, 0, 0, Math.PI * 2); ctx.fill();
     for (let k = 0; k < 3; k++) {
       const rr = r * (0.9 - k * 0.24) + Math.sin(spin + k) * r * 0.06;
@@ -706,7 +831,7 @@ function drawCartoonProp(ctx, x, y, size, prop, time) {
       ctx.beginPath(); ctx.ellipse(0, archY, rr * 0.85, rr * 0.72, 0, 0, Math.PI * 2); ctx.fill();
       if (k === 0) ctx.stroke();
     }
-    const stepCols = goingUp ? ['#ef4444', '#f97316', '#facc15', '#38bdf8'] : ['#38bdf8', '#818cf8', '#a855f7', '#ec4899'];
+    const stepCols = goingUp ? ['#0284c7', '#06b6d4', '#22d3ee', '#facc15'] : ['#7e22ce', '#9333ea', '#a855f7', '#facc15'];
     for (let st = 0; st < 4; st++) {
       const sw = r * (1.75 - st * 0.24);
       const sh = r * 0.24;
@@ -714,36 +839,10 @@ function drawCartoonProp(ctx, x, y, size, prop, time) {
       ctx.fillStyle = stepCols[st];
       ctx.beginPath(); ctx.roundRect(-sw / 2, sy, sw, sh, r * 0.08); ctx.fill(); ctx.stroke();
     }
-    if (size > 34) {
-      const floatY = -r * 1.55 + Math.sin(time * 6) * r * 0.1;
-      const label = prop.label || (goingUp ? '🔼 SKY DECK!' : '🔽 ARENA FLOOR!');
-      const fs = Math.max(10, Math.min(18, Math.floor(size * 0.155)));
-      ctx.font = `900 ${fs}px "Trebuchet MS", sans-serif`;
-      const tw = ctx.measureText(label).width + 16;
-      const bh = fs + 10;
-      ctx.fillStyle = goingUp ? '#0284c7' : '#9333ea';
-      ctx.beginPath(); ctx.roundRect(-tw / 2, floatY - bh / 2, tw, bh, 9); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#ffffff';
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(label, 0, floatY + 1);
-    }
-  } else if (prop.kind === 'warp_pad') {
-    ctx.translate(0, r * 0.55);
-    const pulse = 1 + Math.sin(time * 8) * 0.08;
-    ctx.fillStyle = '#22c55e';
-    ctx.beginPath(); ctx.ellipse(0, 0, r * 1.2 * pulse, r * 0.45 * pulse, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#facc15';
-    ctx.beginPath(); ctx.ellipse(0, 0, r * 0.72, r * 0.26, 0, 0, Math.PI * 2); ctx.fill();
-    for (let s = 0; s < 5; s++) {
-      const sy = -((time * 1.8 + s * 0.35) % 1.4) * r * 1.2;
-      const sx = Math.sin(time * 5 + s * 2) * r * 0.65;
-      ctx.fillStyle = s % 2 === 0 ? '#4ade80' : '#facc15';
-      ctx.beginPath(); ctx.arc(sx, sy, r * 0.12, 0, Math.PI * 2); ctx.fill();
-    }
-    if (size > 38) {
-      ctx.font = `900 ${Math.max(10, Math.min(16, Math.floor(size * 0.145)))}px "Trebuchet MS", sans-serif`;
-      ctx.textAlign = 'center'; ctx.fillStyle = '#ffffff';
-      ctx.fillText('🌀 WARP!', 0, -r * 1.35);
+    if (size > 26) {
+      const floatY = -r * 1.68 + Math.sin(time * 6) * r * 0.1;
+      const label = prop.label || (goingUp ? '🔼 LIFT TO FLOOR 2' : '🔽 LIFT TO FLOOR 1');
+      drawPropLabel(ctx, label, floatY, Math.max(size, 44), goingUp ? '#0284c7' : '#7e22ce');
     }
   } else if (prop.kind === 'jumppad') {
     ctx.translate(0, r * 0.55);
@@ -752,12 +851,9 @@ function drawCartoonProp(ctx, x, y, size, prop, time) {
     ctx.beginPath(); ctx.ellipse(0, r * 0.18, r * 0.9, r * 0.3, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#ef4444';
     ctx.beginPath(); ctx.ellipse(0, -r * 0.12 - bounce, r * 1.05, r * 0.35, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#ffffff';
-    ctx.font = `900 ${Math.max(10, Math.floor(size * 0.16))}px "Trebuchet MS", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.fillText('⏫ BOOST!', 0, -r * 0.72 - bounce);
+    drawPropLabel(ctx, '⏫ BOOST PAD!', -r * 0.92 - bounce, size, '#dc2626');
   } else if (prop.kind === 'turbo') {
-    // 🔥 OVERDRIVE POWER-UP!
+    // 🔥 2x POWER OVERDRIVE!
     const bob = Math.sin(time * 7 + prop.x) * r * 0.18;
     ctx.translate(0, bob);
     ctx.rotate(Math.sin(time * 5) * 0.22);
@@ -775,6 +871,8 @@ function drawCartoonProp(ctx, x, y, size, prop, time) {
     ctx.font = `900 ${Math.max(12, Math.floor(size * 0.26))}px sans-serif`;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText('🔥', 0, 2);
+    ctx.rotate(-Math.sin(time * 5) * 0.22);
+    drawPropLabel(ctx, '🔥 2x POWER!', -r * 1.32, size, '#ea580c');
   } else if (prop.kind === 'shield') {
     const bob = Math.sin(time * 5 + prop.y) * r * 0.16;
     ctx.translate(0, bob);
@@ -785,8 +883,51 @@ function drawCartoonProp(ctx, x, y, size, prop, time) {
     ctx.font = `${Math.max(14, Math.floor(size * 0.34))}px sans-serif`;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText('🛡️', 0, 2);
+    drawPropLabel(ctx, '🛡️ SHIELD!', -r * 1.25, size, '#0284c7');
+  } else if (prop.kind === 'freeze') {
+    // ❄️ BRAND-NEW FREEZE ALL ORB DROP!
+    const bob = Math.sin(time * 6.5 + prop.x) * r * 0.18;
+    ctx.translate(0, bob);
+    const pulse = 1 + Math.sin(time * 8) * 0.1;
+    ctx.fillStyle = 'rgba(103, 232, 249, 0.48)';
+    ctx.beginPath(); ctx.arc(0, 0, r * 1.25 * pulse, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#06b6d4';
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3 + time * 1.5;
+      const px = Math.cos(a) * r * 0.92;
+      const py = Math.sin(a) * r * 0.92;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ecfeff';
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.52, 0, Math.PI * 2); ctx.fill();
+    ctx.font = `${Math.max(14, Math.floor(size * 0.32))}px sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('❄️', 0, 2);
+    drawPropLabel(ctx, '❄️ FREEZE ALL!', -r * 1.32, size, '#0891b2');
+  } else if (prop.kind === 'mega_star') {
+    // 🌟 RANDOM LOOT MEGA STAR DROP (+250 Score + Instant Dash/Kick Reset!)
+    const bob = Math.sin(time * 7 + prop.y) * r * 0.18;
+    ctx.translate(0, bob);
+    ctx.fillStyle = 'rgba(250, 204, 21, 0.48)';
+    ctx.beginPath(); ctx.arc(0, 0, r * 1.22, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fde047';
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const rr = i % 2 === 0 ? r * 0.95 : r * 0.46;
+      const a = -Math.PI / 2 + (i * Math.PI) / 5 + Math.sin(time * 4) * 0.25;
+      if (i === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    }
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.font = `${Math.max(13, Math.floor(size * 0.28))}px sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('🌟', 0, 2);
+    drawPropLabel(ctx, '🌟 +250 STAR!', -r * 1.3, size, '#ca8a04', '#020617');
   } else if (prop.kind === 'barrel') {
-    // Classic Doom-Style Explosive Red/Yellow Hazard BLAST BARREL!
+    // Classic Explosive Red/Yellow Hazard BLAST BARREL!
     const fizzSpeed = prop.fuseTimer > 0 ? 40 : 12;
     const shakeAmt = prop.fuseTimer > 0 ? r * 0.15 : r * 0.02;
     ctx.translate(Math.sin(time * fizzSpeed + prop.x) * shakeAmt, r * 0.12);
@@ -796,44 +937,35 @@ function drawCartoonProp(ctx, x, y, size, prop, time) {
     const flash = prop.fuseTimer > 0 && Math.floor(time * 28) % 2 === 0;
     ctx.fillStyle = flash ? '#fef08a' : '#dc2626';
     ctx.beginPath(); ctx.roundRect(-r * 0.68, -r * 0.86, r * 1.36, r * 1.72, r * 0.2); ctx.fill(); ctx.stroke();
-    // Bright yellow hazard band
     ctx.fillStyle = flash ? '#ffffff' : '#facc15';
     ctx.fillRect(-r * 0.66, -r * 0.26, r * 1.32, r * 0.56);
     ctx.beginPath(); ctx.moveTo(-r * 0.66, -r * 0.26); ctx.lineTo(r * 0.66, -r * 0.26);
     ctx.moveTo(-r * 0.66, r * 0.3); ctx.lineTo(r * 0.66, r * 0.3); ctx.stroke();
-    // Top steel rim
     ctx.fillStyle = '#334155';
     ctx.beginPath(); ctx.ellipse(0, -r * 0.84, r * 0.66, r * 0.18, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.font = `900 ${Math.max(13, Math.floor(size * 0.28))}px sans-serif`;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText('💥', 0, r * 0.03);
+    if (size > 54) drawPropLabel(ctx, '💥 SHOOT/KICK!', -r * 1.25, size, '#b91c1c');
   } else if (prop.kind === 'pinata') {
-    // Smashable Armored Tech Supply Crate (bursts into Med-Core + Overdrive/Shield!)
     const bob = Math.sin(time * 5 + prop.y) * r * 0.12;
     ctx.translate(0, bob);
     if (prop.hitFlash > 0) ctx.rotate(Math.sin(time * 35) * 0.22);
     ctx.fillStyle = prop.hitFlash > 0 ? '#ffffff' : '#f59e0b';
     ctx.beginPath(); ctx.roundRect(-r * 0.78, -r * 0.78, r * 1.56, r * 1.56, r * 0.18); ctx.fill(); ctx.stroke();
-    // Cross steel braces
     ctx.fillStyle = '#1e293b';
     ctx.fillRect(-r * 0.76, -r * 0.16, r * 1.52, r * 0.32);
     ctx.fillRect(-r * 0.16, -r * 0.76, r * 0.32, r * 1.52);
     ctx.fillStyle = '#38bdf8';
     ctx.beginPath(); ctx.arc(0, 0, r * 0.32, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    if (size > 38) {
-      ctx.font = `900 ${Math.max(10, Math.floor(size * 0.15))}px "Trebuchet MS", sans-serif`;
-      ctx.textAlign = 'center'; ctx.fillStyle = '#fde047';
-      ctx.strokeStyle = '#020617'; ctx.lineWidth = 3;
-      ctx.strokeText('📦 BLAST!', 0, -r * 1.05);
-      ctx.fillText('📦 BLAST!', 0, -r * 1.05);
-    }
+    drawPropLabel(ctx, '📦 SHOOT FOR LOOT!', -r * 1.18, size, '#d97706');
   } else if (prop.kind === 'secret_duck') {
-    // Hidden Secret Champion Gold Star Trophy!
+    // Hidden Secret Treasure Star Trophy!
     const bob = Math.sin(time * 6 + prop.x) * r * 0.18;
     ctx.translate(0, bob);
     const aura = 1 + Math.sin(time * 7) * 0.12;
-    ctx.fillStyle = 'rgba(250, 204, 21, 0.44)';
-    ctx.beginPath(); ctx.arc(0, 0, r * 1.25 * aura, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(250, 204, 21, 0.48)';
+    ctx.beginPath(); ctx.arc(0, 0, r * 1.3 * aura, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#facc15';
     ctx.beginPath();
     for (let i = 0; i < 10; i++) {
@@ -846,6 +978,7 @@ function drawCartoonProp(ctx, x, y, size, prop, time) {
     ctx.font = `${Math.max(13, Math.floor(size * 0.28))}px sans-serif`;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText('🌟', 0, 2);
+    drawPropLabel(ctx, '🌟 SECRET STAR!', -r * 1.32, size, '#a16207');
   }
 
   ctx.restore();

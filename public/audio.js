@@ -7,6 +7,11 @@ class CartoonAudio {
     this.musicStep = 0;
     this.currentStage = 0;
     this.bossMode = false;
+    this.paused = false;
+  }
+
+  setPaused(flag) {
+    this.paused = Boolean(flag);
   }
 
   ensureContext() {
@@ -284,6 +289,29 @@ class CartoonAudio {
     });
   }
 
+  playSplash() {
+    // Refreshing cartoon waterfall splash swoosh + bubbles!
+    this.playNoise(0.24, 0.2, 1650);
+    [420, 620, 880, 1180].forEach((f, i) => {
+      this.playTone(f, f * 1.35, 0.09, 'sine', 0.09, i * 0.04);
+    });
+  }
+
+  playFreeze() {
+    // Sparkling crystalline ice-freeze chime!
+    [1318.5, 1568, 2093, 2637].forEach((f, i) => {
+      this.playTone(f, f * 1.05, 0.18, 'triangle', 0.13, i * 0.045);
+    });
+    this.playNoise(0.18, 0.12, 3200);
+  }
+
+  playSecretStash() {
+    // Legendary treasure-discovered fanfare!
+    [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98].forEach((f, i) => {
+      this.playTone(f, f * 1.01, 0.19, 'triangle', 0.14, i * 0.06);
+    });
+  }
+
   playVictory() {
     const melody = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5, 1318.5, 1567.98];
     melody.forEach((f, i) => {
@@ -324,7 +352,7 @@ class CartoonAudio {
     const stepMs = bossMode ? 145 : 165;
 
     this.musicTimer = setInterval(() => {
-      if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+      if (this.muted || this.paused || !this.ctx || this.ctx.state !== 'running') return;
       const step = this.musicStep;
       const n = mel[step % mel.length];
       const b = bas[step % bas.length];
