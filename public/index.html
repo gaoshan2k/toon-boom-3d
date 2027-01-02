@@ -16,20 +16,20 @@
       <!-- Top Left: Plain-English Mission Strip -->
       <div class="hud-top-left">
         <div class="slim-bar">
-          <span class="stage-pill-mini" id="stage-badge">STAGE 1 · CYBER ARENA</span>
-          <span class="layer-pill-mini" id="layer-badge">FLOOR 1: ARENA</span>
-          <span class="obj-inline" id="objective-text">🎯 Blast 6 Bots!</span>
+          <span class="stage-pill-mini" id="stage-badge">STAGE 1 · EMERALD VALLEY</span>
+          <span class="layer-pill-mini" id="layer-badge">FLOOR 1: EMERALD VALLEY</span>
+          <span class="obj-inline" id="objective-text">🎯 Blast 6 Monsters!</span>
         </div>
       </div>
 
-      <!-- Top Center: Sleek Horizontal Rotating Guided Walkthrough Arrow (Next Bot -> Sky Lift -> Exit Portal!) -->
+      <!-- Top Center: Sleek Horizontal Rotating Guided Walkthrough Arrow (Next Monster -> Sky Lift -> Exit Portal!) -->
       <div class="guide-arrow-wrap" id="guide-arrow-wrap" aria-live="polite">
         <div class="guide-arrow-dial" id="guide-arrow-dial">
           <svg class="guide-arrow-svg" id="guide-arrow-svg" viewBox="0 0 64 64" width="30" height="30" aria-hidden="true">
             <path d="M32 4 L56 36 L41 36 L41 58 L23 58 L23 36 L8 36 Z" fill="currentColor" stroke="#020617" stroke-width="4.5" stroke-linejoin="round" />
           </svg>
         </div>
-        <div class="guide-arrow-text" id="guide-arrow-text">🎯 NEXT BOT · 12m</div>
+        <div class="guide-arrow-text" id="guide-arrow-text">🎯 NEXT MONSTER · 12m</div>
       </div>
 
       <!-- Top Center (below Guide Arrow): Boss Health Bar during Boss Showdown -->
@@ -54,8 +54,8 @@
             <canvas id="minimap-canvas" width="220" height="180"></canvas>
             <div class="minimap-legend" aria-label="Map Legend">
               <span>🟢You</span>
-              <span>🐾Pet</span>
-              <span>🔴Bot</span>
+              <span>🛡️Pet</span>
+              <span>🔴Foe</span>
               <span>🔷Lift</span>
               <span>🎁Loot</span>
               <span>🏁Exit</span>
@@ -84,7 +84,7 @@
         <div class="unlock-toast hidden" id="unlock-toast">🐾 NEW PET ADOPTED!</div>
         <div class="mascot-bubble hidden" id="mascot-bubble">
           <span class="mascot-face" id="mascot-face">🐾</span>
-          <span class="mascot-text" id="mascot-text">Follow the Big Arrow and adopt friendly Animal Companions!</span>
+          <span class="mascot-text" id="mascot-text">Follow the Big Arrow and adopt heroic guarding Animal Companions!</span>
         </div>
       </div>
 
@@ -92,7 +92,7 @@
       <div class="hud-bottom">
         <div class="bottom-left-stack">
           <!-- Pet Pack Roster Bar (Start 1 slot -> Expand up to 5 + Upgrade Lv.1-5!) -->
-          <div class="slim-panel pet-pack-bar" id="pet-pack-bar" title="Your Animal Companions fighting alongside you! Find 🎒 Pack +1 to expand up to 5 and 🍖 Pet Upgrade to level them up!">
+          <div class="slim-panel pet-pack-bar" id="pet-pack-bar" title="Your heroic Animal Companions stand in front to shield you, fetch loot &amp; blast monsters! Find 🎒 Pack +1 (up to 5!) and 🍖 Pet Upgrades!">
             <span class="pet-pack-title" id="pet-pack-title">🐾 PACK 0/1</span>
             <div class="pet-slots" id="pet-slots"></div>
           </div>
@@ -104,7 +104,7 @@
               <span id="turbo-badge" class="hidden" title="2x Power Overdrive">🔥 <b id="turbo-val">0s</b></span>
               <span id="freeze-badge" class="hidden" title="Monsters Frozen Solid!">❄️ <b id="freeze-val">0s</b></span>
               <span title="Total Score">⭐ <b id="score-val">0</b></span>
-              <span title="Bots Cleared">🤖 <b id="cheered-val">0/0</b></span>
+              <span title="Monsters Cleared">🦖 <b id="cheered-val">0/0</b></span>
               <span title="Mystery Chests Opened">🎁 <b id="chests-val">0/0</b></span>
               <span title="Secret Treasure Stars">🌟 <b id="secrets-val">0/2</b></span>
             </div>
@@ -125,19 +125,19 @@
     <!-- Kid-Friendly Title Screen Overlay -->
     <div id="title-screen" class="overlay-screen">
       <div class="title-card">
-        <div class="title-pill">🐾 3D CARTOON ADVENTURE BLASTER · ADOPT &amp; UPGRADE PETS · EXPLORE SECRETS! 🌊</div>
+        <div class="title-pill">🌿 3D SCULPTED WORLDS · HEROIC GUARDING PETS · 6 UNIQUE CARTOON MONSTERS! 🌊</div>
         <h1 class="game-logo">TOON BOOM! <span>3D</span></h1>
         <p class="subtitle">
-          Explore 3 colorful open cartoon worlds with <b>8 awesome blasters</b> and your own loyal <b>Animal Companion Pack</b>!
-          Follow the <b>Big Guide Arrow</b> to blast slow-shooting bots, discover <b>Mystery Chests</b> &amp; <b>Secret Waterfall Grottos</b>,
-          expand your Pack up to <b>5 Pets</b>, and upgrade them to battle <b>Overlord Mega-Bot</b>!
+          Climb hills, cross bridges over sparkling ponds &amp; magma rivers, and explore hidden <b>Waterfalls</b> with <b>8 blasters</b>!
+          Your loyal <b>Animal Companions</b> actively <b>stand in front of you to shield &amp; deflect enemy shots</b>, fetch loot, and battle
+          <b>Cyber-Rexes, Octo-UFOs, Mecha-Wasps, Crab-Golems, Laser Knights &amp; Star-Striders</b>!
         </p>
 
         <!-- Ultra-Clear 3-Step Kid Adventure Strip -->
         <div class="kid-guide-strip">
-          <div class="guide-step"><b>1. 🐾 ADOPT &amp; UPGRADE PETS</b><span>Walk up to wild 🐶🦊🦉🐼🐉🦙 to adopt! Grab 🎒 Pack +1 (up to 5!) &amp; 🍖 Pet Level-Ups!</span></div>
-          <div class="guide-step"><b>2. 🧭 FOLLOW THE BIG ARROW</b><span>The glowing top Arrow + Big Map guide you to every Bot, the Blue Lift &amp; the Gold Exit!</span></div>
-          <div class="guide-step"><b>3. 🌊 EXPLORE FOR SURPRISES</b><span>Open 🎁 Mystery Chests &amp; walk through Shimmering Blue Waterfalls for rare Dragons &amp; loot!</span></div>
+          <div class="guide-step"><b>1. 🛡️ HEROIC GUARDING PETS</b><span>Adopt 🐶🦊🦉🐼🐉🦙! They step in front to SHIELD shots (Lv.3+ deflects!), attack &amp; fetch loot!</span></div>
+          <div class="guide-step"><b>2. ⛰️ HILLS, PONDS &amp; BRIDGES</b><span>Climb up &amp; down 3 sculpted worlds, wade in ponds, cross bridges &amp; follow the Big Arrow!</span></div>
+          <div class="guide-step"><b>3. 🌊 WATERFALLS &amp; CHESTS</b><span>Walk through Shimmering Waterfalls &amp; open 🎁 Chests for 🎒 Pack +1 (up to 5!) &amp; Rare Dragons!</span></div>
         </div>
 
         <div class="weapon-preview-strip">
@@ -152,11 +152,11 @@
         </div>
 
         <div class="stage-picker">
-          <span class="picker-label">Choose Your Adventure World:</span>
+          <span class="picker-label">Choose Your Sculpted Adventure World:</span>
           <div class="stage-pills" id="stage-pills">
-            <button class="stage-pill active" data-stage="0">1. ⚡ Neon Cyber Arena</button>
-            <button class="stage-pill" data-stage="1">2. 🌋 Volcano Fortress</button>
-            <button class="stage-pill" data-stage="2">3. 🚀 Galactic Mecha Dome</button>
+            <button class="stage-pill active" data-stage="0">1. 🌿 Emerald Valley</button>
+            <button class="stage-pill" data-stage="1">2. 🌋 Magma Ridge &amp; Oasis</button>
+            <button class="stage-pill" data-stage="2">3. 🚀 Starlight Crater</button>
           </div>
         </div>
 

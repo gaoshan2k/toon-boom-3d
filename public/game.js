@@ -1,18 +1,18 @@
-// TOON BOOM! 3D v10 — Guided Open-World Cartoon Adventure Blaster & Animal Companion Pet Pack!
-// 25% Monsters, Slow Dodgeable Projectiles (except Boss!), Big Rotating Guide Arrow + Map Trail,
-// Mystery Chests, Secret Walk-Through Waterfalls & 6 Befriendable Upgradeable Animal Companions (Pack 1->5, Lv.1->5)!
+// TOON BOOM! 3D v11 — Sculpted 2.5D Cartoon Worlds, Heroic Guarding Pet Pack & 6 Unique Cartoon Monsters!
+// Rolling up/down terrain hills, sparkling ponds, bridges, magma rivers, secret walk-through waterfalls,
+// pets that stand IN FRONT to shield/deflect shots, attack, fetch loot & scout, plus 6 unique monsters!
 (() => {
   const canvas = document.getElementById('game-canvas');
   const ctx = canvas.getContext('2d');
   const miniCanvas = document.getElementById('minimap-canvas');
   const miniCtx = miniCanvas.getContext('2d');
 
-  // Dynamic full-bleed viewport + Ultra-Wide 100° Serious Sam FOV + Panoramic Scale!
+  // Dynamic full-bleed viewport + Ultra-Wide 100° Serious Sam FOV + Crisp 2.5D Terrain Scale!
   let W = 1066;
   const H = 600;
   const FOV = (100 * Math.PI) / 180;
   const WALL_SCALE = H * 0.47;
-  const NUM_RAYS = 380;
+  const NUM_RAYS = 320;
   let STRIP_W = W / NUM_RAYS;
 
   function resizeViewport() {
@@ -106,6 +106,9 @@
     dashFlash: 0,
     dashCooldown: 0,
     teleportCooldown: 0,
+    terrainZ: 0,
+    waterStepTimer: 0,
+    lavaBounceTimer: 0,
     jumpZ: 0,
     jumpVz: 0,
     launchVx: 0,
@@ -267,11 +270,97 @@
   }
 
   function getTile(mx, my, lIdx = layerIndex) {
-    const m = layersState[lIdx].map;
+    const L = layersState[lIdx];
+    if (!L) return 1;
+    const m = L.map;
     const gx = Math.floor(mx);
     const gy = Math.floor(my);
     if (gy < 0 || gy >= m.length || gx < 0 || gx >= m[0].length) return 1;
     return m[gy][gx];
+  }
+
+  function getCellHeight(gx, gy, lIdx = layerIndex) {
+    const L = layersState[lIdx];
+    if (!L || !L.heightMap) return 0;
+    const hm = L.heightMap;
+    const cy = Math.max(0, Math.min(hm.length - 1, gy));
+    const cx = Math.max(0, Math.min(hm[0].length - 1, gx));
+    return hm[cy][cx] || 0;
+  }
+
+  function getCellBiome(gx, gy, lIdx = layerIndex) {
+    const L = layersState[lIdx];
+    if (!L || !L.biomeMap) return 'g';
+    const bm = L.biomeMap;
+    const cy = Math.max(0, Math.min(bm.length - 1, gy));
+    const cx = Math.max(0, Math.min(bm[0].length - 1, gx));
+    return bm[cy][cx] || 'g';
+  }
+
+  // Smooth bilinear elevation sampling across walkable neighbor cells (walls inherit current cell height so no edge snapping!)
+  function getTerrainHeight(x, y, lIdx = layerIndex) {
+    const L = layersState[lIdx];
+    if (!L || !L.heightMap) return 0;
+    const m = L.map;
+    const baseGX = Math.max(0, Math.min(m[0].length - 1, Math.floor(x)));
+    const baseGY = Math.max(0, Math.min(m.length - 1, Math.floor(y)));
+    const baseH = getCellHeight(baseGX, baseGY, lIdx);
+
+    const sx = x - 0.5;
+    const sy = y - 0.5;
+    const x0 = Math.floor(sx);
+    const y0 = Math.floor(sy);
+    const fx = Math.max(0, Math.min(1, sx - x0));
+    const fy = Math.max(0, Math.min(1, sy - y0));
+
+    const sampleH = (gx, gy) => {
+      if (gy < 0 || gy >= m.length || gx < 0 || gx >= m[0].length) return baseH;
+      const t = m[gy][gx];
+      if (t !== 0 && t !== 16) return baseH;
+      return L.heightMap[gy][gx] || 0;
+    };
+
+    const h00 = sampleH(x0, y0);
+    const h10 = sampleH(x0 + 1, y0);
+    const h01 = sampleH(x0, y0 + 1);
+    const h11 = sampleH(x0 + 1, y0 + 1);
+    const top = h00 + (h10 - h00) * fx;
+    const bot = h01 + (h11 - h01) * fx;
+    return top + (bot - top) * fy;
+  }
+
+  // Finds nearest non-lava walkable tile center with direct Line-of-Sight so magma bounces hop safely onto bridges/shores!
+  function findNearestSafeGround(x, y, lIdx = layerIndex) {
+    const L = layersState[lIdx];
+    if (!L) return { x: x - 1, y };
+    const m = L.map;
+    const cx = Math.floor(x);
+    const cy = Math.floor(y);
+    let best = null;
+    let bestDist = Infinity;
+    let fallback = null;
+    let fallbackDist = Infinity;
+    for (let dy = -4; dy <= 4; dy++) {
+      for (let dx = -4; dx <= 4; dx++) {
+        const gx = cx + dx;
+        const gy = cy + dy;
+        if (gy < 1 || gy >= m.length - 1 || gx < 1 || gx >= m[0].length - 1) continue;
+        if (m[gy][gx] !== 0) continue;
+        if (getCellBiome(gx, gy, lIdx) === 'l') continue;
+        const tx = gx + 0.5;
+        const ty = gy + 0.5;
+        const d = Math.hypot(tx - x, ty - y);
+        if (d < fallbackDist) {
+          fallbackDist = d;
+          fallback = { x: tx, y: ty };
+        }
+        if (d < bestDist && hasLineOfSight(x, y, tx, ty, lIdx, false)) {
+          bestDist = d;
+          best = { x: tx, y: ty };
+        }
+      }
+    }
+    return best || fallback || { x: x - Math.cos(player.angle), y: y - Math.sin(player.angle) };
   }
 
   // Solid wall check for Player, Pets, Projectiles, Railgun & Barrels (Waterfall tile 16 is WALK-THROUGH!)
@@ -354,16 +443,20 @@
   }
 
   function placePetsNearPlayer(targetLayer = layerIndex) {
-    const slotAngles = [-0.95, 0.95, -1.65, 1.65, 2.55];
+    const slotAngles = [-0.42, 0.42, -0.74, 0.74, 1.02];
     pets.forEach((p, idx) => {
       p.layer = targetLayer;
       p.shootTimer = Math.max(p.shootTimer || 0, 0.45);
+      p.aiState = p.aiState || 'scout';
+      p.shieldFlash = 0;
+      p.guardCooldown = Math.min(p.guardCooldown || 0, 0.5);
+      p.attackAnim = 0;
       const ang = player.angle + (slotAngles[idx] ?? (Math.PI + idx * 0.5));
       let placed = false;
-      for (const dist of [1.45, 0.95, 0.5]) {
+      for (const dist of [2.1, 1.45, 0.95]) {
         const tx = player.x + Math.cos(ang) * dist;
         const ty = player.y + Math.sin(ang) * dist;
-        if (!isWall(tx, ty, targetLayer)) {
+        if (!isWall(tx, ty, targetLayer) && getCellBiome(Math.floor(tx), Math.floor(ty), targetLayer) !== 'l') {
           p.x = tx;
           p.y = ty;
           placed = true;
@@ -418,13 +511,17 @@
         layer: layerIndex,
         bobOffset: wild.bobOffset || Math.random() * 6,
         shootTimer: 0.4,
+        aiState: 'scout',
+        shieldFlash: 0,
+        guardCooldown: 0,
+        attackAnim: 0,
         tamed: true,
       };
       audio.playAdoptPet();
       spawnShockwave(wild.x, wild.y, 1.5, '#f472b6', 0.36);
       spawnParticles(wild.x, wild.y, ['#f472b6', '#facc15', '#38bdf8', '#ffffff'], 28);
       spawnFloatText(wild.x, wild.y, `🐾 ${spec.emoji} SWAPPED! (Lv.${keptLevel})`, '#f472b6');
-      showToast(`🔄 SWAPPED! ${spec.emoji} ${spec.name} (Lv.${keptLevel}) JOINED YOUR PACK!`, 3.0);
+      showToast(`🔄 SWAPPED! ${spec.emoji} ${spec.name} (Lv.${keptLevel}) STANDS GUARD!`, 3.0);
       pushSkillshot(swapBonus > 0 ? `🐾 ${spec.emoji} ${spec.name.toUpperCase()}! +100` : `🔄 ${spec.emoji} ${spec.name.toUpperCase()}!`, swapBonus, 'secret');
       nearbyWildAnimal = null;
       if (petPromptEl) petPromptEl.classList.add('hidden');
@@ -448,21 +545,25 @@
       layer: layerIndex,
       bobOffset: wild.bobOffset || Math.random() * 6,
       shootTimer: 0.35,
+      aiState: 'scout',
+      shieldFlash: 0,
+      guardCooldown: 0,
+      attackAnim: 0,
       tamed: true,
     });
 
     audio.playAdoptPet();
     spawnShockwave(wild.x, wild.y, 1.6, '#4ade80', 0.38);
     spawnParticles(wild.x, wild.y, ['#4ade80', '#f472b6', '#facc15', '#ffffff'], 32);
-    spawnFloatText(wild.x, wild.y, `🐾 ${spec.emoji} ${spec.name.toUpperCase()}!`, '#4ade80');
-    showToast(`🐾 ${spec.emoji} ${spec.name} JOINED YOUR PACK! (${pets.length}/${maxPets})`, 3.2);
-    pushSkillshot(`🐾 NEW PET: ${spec.name.toUpperCase()}! +150`, 150, 'secret');
+    spawnFloatText(wild.x, wild.y, `🛡️ ${spec.emoji} ${spec.name.toUpperCase()}!`, '#4ade80');
+    showToast(`🛡️ ${spec.emoji} ${spec.name} JOINED! STANDS IN FRONT TO PROTECT YOU! (${pets.length}/${maxPets})`, 3.4);
+    pushSkillshot(`🐾 NEW GUARDIAN: ${spec.name.toUpperCase()}! +150`, 150, 'secret');
 
     if (!coachFlags.firstPet) {
       coachFlags.firstPet = true;
-      showMascot(`🐾 AWESOME! ${spec.emoji} ${spec.name} follows you and blasts bots alongside you! Open 🎁 Mystery Chests & loot drops for 🎒 Pack +1 (up to 5!) & 🍖 Pet Level-Ups!`, 6.8);
+      showMascot(`🛡️ AWESOME! ${spec.emoji} ${spec.name} runs IN FRONT of you to SHIELD & block enemy shots (Lv.3+ DEFLECTS them back!), blasts monsters & fetches loot! Grab 🎒 Pack +1 & 🍖 Upgrades!`, 7.0);
     } else if (wild.species === 'dragon') {
-      showMascot('🐉 WHOA! You adopted a RARE MINI DRAGON! It breathes blazing twin fireballs at bots!', 6.0);
+      showMascot('🐉 WHOA! You adopted a RARE MINI DRAGON! It guards your vanguard, breathes twin fireballs & deflects shots at Lv.3+!', 6.2);
     }
     updateHud();
   }
@@ -517,7 +618,7 @@
     nearbyWildAnimal = null;
     let bestWildDist = 1.65;
 
-    // 1. Update friendly wild animals wandering around open areas & Waterfall Grottos!
+    // 1. Update friendly wild animals wandering around open meadows, ponds & Waterfall Grottos!
     for (const w of (L.wildAnimals || [])) {
       if (w.tamed) continue;
       if (w.swapCooldown > 0) w.swapCooldown = Math.max(0, w.swapCooldown - dt);
@@ -535,9 +636,12 @@
       const nx = w.x + Math.cos(w.wanderAngle) * wSpd * dt;
       const ny = w.y + Math.sin(w.wanderAngle) * wSpd * dt;
       const stayInCove = !w.inWaterfallCove || isInsideWaterfallZone({ x: nx, y: ny }, L);
-      if (stayInCove && !isEnemyWall(nx + Math.sign(Math.cos(w.wanderAngle)) * 0.3, w.y, layerIndex)) w.x = nx;
+      const isFlyer = w.species === 'owl' || w.species === 'dragon';
+      const safeX = stayInCove && !isEnemyWall(nx + Math.sign(Math.cos(w.wanderAngle)) * 0.3, w.y, layerIndex) && (isFlyer || getCellBiome(Math.floor(nx), Math.floor(w.y)) !== 'l');
+      const safeY = stayInCove && !isEnemyWall(w.x, ny + Math.sign(Math.sin(w.wanderAngle)) * 0.3, layerIndex) && (isFlyer || getCellBiome(Math.floor(w.x), Math.floor(ny)) !== 'l');
+      if (safeX) w.x = nx;
       else w.wanderAngle += Math.PI * 0.7;
-      if (stayInCove && !isEnemyWall(w.x, ny + Math.sign(Math.sin(w.wanderAngle)) * 0.3, layerIndex)) w.y = ny;
+      if (safeY) w.y = ny;
       else w.wanderAngle += Math.PI * 0.7;
 
       // Never leak Waterfall Cove animals' adoption or [F] prompt through the waterfall wall before discovery!
@@ -564,24 +668,157 @@
       }
     }
 
-    // 2. Update adopted Animal Companions: follow flanks & actively blast enemies alongside you!
-    const slotAngles = [-0.88, 0.88, -1.58, 1.58, 2.55];
-    const slotDists = [1.8, 1.8, 2.15, 2.15, 2.25];
+    // 2. Scan threats, incoming enemy shots, nearby ground loot & Mystery Chests for Heroic Pet Pack AI!
+    let incomingProj = null;
+    let bestProjDist = 7.8;
+    for (const pr of projectiles) {
+      if (pr.fromPlayer) continue;
+      const dxP = player.x - pr.x;
+      const dyP = player.y - pr.y;
+      const distP = Math.hypot(dxP, dyP);
+      if (distP < bestProjDist && distP > 0.35) {
+        const approaching = (dxP * pr.vx + dyP * pr.vy) > 0;
+        if (approaching) {
+          bestProjDist = distP;
+          incomingProj = pr;
+        }
+      }
+    }
+
+    let nearestThreat = null;
+    let nearestThreatDist = 11.5;
+    for (const e of enemies) {
+      if (e.cheered || e.layer !== layerIndex) continue;
+      const ed = Math.hypot(e.x - player.x, e.y - player.y);
+      if (ed < nearestThreatDist && hasLineOfSight(player.x, player.y, e.x, e.y, layerIndex, true)) {
+        nearestThreatDist = ed;
+        nearestThreat = e;
+      }
+    }
+
+    let nearestDrop = null;
+    let bestDropDist = 6.2;
+    for (const dr of (L.drops || [])) {
+      if (dr.collected || (dr.pickupDelay || 0) > 0) continue;
+      if (!waterfallDiscovered && isInsideWaterfallZone(dr, L)) continue;
+      const dd = Math.hypot(dr.x - player.x, dr.y - player.y);
+      if (dd < bestDropDist && hasLineOfSight(player.x, player.y, dr.x, dr.y, layerIndex, !waterfallDiscovered)) {
+        bestDropDist = dd;
+        nearestDrop = dr;
+      }
+    }
+
+    let nearestChest = null;
+    let bestChestDist = 7.0;
+    for (const ch of (L.chests || [])) {
+      if (ch.opened) continue;
+      if (!waterfallDiscovered && isInsideWaterfallZone(ch, L)) continue;
+      const cd = Math.hypot(ch.x - player.x, ch.y - player.y);
+      if (cd < bestChestDist && hasLineOfSight(player.x, player.y, ch.x, ch.y, layerIndex, !waterfallDiscovered)) {
+        bestChestDist = cd;
+        nearestChest = ch;
+      }
+    }
+
+    // 3. Update adopted Animal Companions:
+    //    - GUARD: stand heroically IN FRONT OF PLAYER between you & monsters/incoming shots (never 0.0 center crosshair!)
+    //    - FETCH: dash out to grab visible nearby ground loot drops when safe!
+    //    - SCOUT: bound happily ahead in front of you (and point out unopened Mystery Chests!) while exploring!
+    const guardOffsets = [-0.30, 0.30, -0.58, 0.58, -0.86];
+    const scoutOffsets = [-0.42, 0.42, -0.74, 0.74, 1.02];
+
     pets.forEach((p, idx) => {
       p.layer = layerIndex;
       const spec = PET_SPECIES[p.species] || PET_SPECIES.pup;
-      const desiredAng = player.angle + (slotAngles[idx] ?? (Math.PI + idx * 0.5));
-      const desiredDist = slotDists[idx] ?? 2.1;
-      const targetX = player.x + Math.cos(desiredAng) * desiredDist;
-      const targetY = player.y + Math.sin(desiredAng) * desiredDist;
+      const isFlyer = p.species === 'owl' || p.species === 'dragon';
+      if ((p.shieldFlash || 0) > 0) p.shieldFlash = Math.max(0, p.shieldFlash - dt);
+      if ((p.guardCooldown || 0) > 0) p.guardCooldown = Math.max(0, p.guardCooldown - dt);
+      if ((p.attackAnim || 0) > 0) p.attackAnim = Math.max(0, p.attackAnim - dt);
+
+      let targetX = player.x;
+      let targetY = player.y;
+      let speedMult = 1.3;
+
+      const hasCombatThreat = Boolean(incomingProj || nearestThreat);
+      const dropSafeForPet = Boolean(nearestDrop && (isFlyer || getCellBiome(Math.floor(nearestDrop.x), Math.floor(nearestDrop.y)) !== 'l'));
+      const canFetch = Boolean(dropSafeForPet && !nearestDrop.collected && (!hasCombatThreat || nearestThreatDist > 7.5) && (idx === 0 || p.species === 'fox'));
+
+      if (hasCombatThreat && !canFetch) {
+        p.aiState = (p.attackAnim || 0) > 0.05 ? 'attack' : 'guard';
+
+        // Priority 1: Actively step into an approaching enemy shot's flight path to SHIELD-BLOCK / DEFLECT it!
+        if (incomingProj && (p.guardCooldown || 0) <= 0 && (idx === 0 || idx === 1 || Math.hypot(p.x - incomingProj.x, p.y - incomingProj.y) < 3.6)) {
+          const predX = incomingProj.x + incomingProj.vx * 0.16;
+          const predY = incomingProj.y + incomingProj.vy * 0.16;
+          const angProj = Math.atan2(predY - player.y, predX - player.x);
+          const interceptDist = Math.max(1.5, Math.min(2.9, Math.hypot(predX - player.x, predY - player.y)));
+          targetX = player.x + Math.cos(angProj) * interceptDist;
+          targetY = player.y + Math.sin(angProj) * interceptDist;
+          speedMult = 1.75;
+        } else {
+          // Priority 2: Form a heroic Vanguard Guard Shield Triangle IN FRONT of the player toward the threat!
+          const threatObj = nearestThreat || incomingProj;
+          const threatAng = Math.atan2(threatObj.y - player.y, threatObj.x - player.x);
+          const threatDist = Math.hypot(threatObj.x - player.x, threatObj.y - player.y);
+          const guardDist = Math.min(2.65, Math.max(1.85, threatDist * 0.46));
+          const offAng = guardOffsets[idx] ?? ((idx % 2 === 0 ? -0.45 : 0.45));
+          targetX = player.x + Math.cos(threatAng + offAng) * guardDist;
+          targetY = player.y + Math.sin(threatAng + offAng) * guardDist;
+          speedMult = 1.48;
+        }
+      } else if (canFetch) {
+        // AUTO-FETCH: Zoom right out to collect visible dropped loot for the player!
+        p.aiState = 'fetch';
+        targetX = nearestDrop.x;
+        targetY = nearestDrop.y;
+        speedMult = 1.55;
+        if (!nearestDrop.collected && Math.hypot(nearestDrop.x - p.x, nearestDrop.y - p.y) < 0.92 && hasLineOfSight(p.x, p.y, nearestDrop.x, nearestDrop.y, layerIndex, false)) {
+          collectLoot(nearestDrop);
+          audio.playPetFetch();
+          spawnFloatText(p.x, p.y, `${p.emoji} FETCHED!`, '#facc15');
+        }
+      } else {
+        // ACTIVE SCOUT: Bound eagerly OUT IN FRONT of you (and lead toward nearby Mystery Chests!)
+        p.aiState = 'scout';
+        if (nearestChest && idx === 0) {
+          const chestAng = Math.atan2(nearestChest.y - player.y, nearestChest.x - player.x);
+          const scoutDist = Math.min(3.5, Math.max(1.8, bestChestDist - 0.65));
+          targetX = player.x + Math.cos(chestAng) * scoutDist;
+          targetY = player.y + Math.sin(chestAng) * scoutDist;
+          speedMult = 1.35;
+        } else {
+          const weave = Math.sin(time * 2.4 + (p.bobOffset || 0)) * 0.14;
+          const desiredAng = player.angle + (scoutOffsets[idx] ?? (idx * 0.5)) + weave;
+          const desiredDist = idx < 2 ? 2.45 : 2.85;
+          targetX = player.x + Math.cos(desiredAng) * desiredDist;
+          targetY = player.y + Math.sin(desiredAng) * desiredDist;
+          speedMult = 1.32;
+        }
+      }
+
+      // If target sits inside a wall or magma (for ground pets), gently pull target back toward player!
+      if (isWall(targetX, targetY) || (!isFlyer && getCellBiome(Math.floor(targetX), Math.floor(targetY)) === 'l')) {
+        const pullAng = Math.atan2(targetY - player.y, targetX - player.x);
+        let foundSafe = false;
+        for (const rTry of [1.8, 1.35, 0.9]) {
+          const rx = player.x + Math.cos(pullAng) * rTry;
+          const ry = player.y + Math.sin(pullAng) * rTry;
+          if (!isWall(rx, ry) && (isFlyer || getCellBiome(Math.floor(rx), Math.floor(ry)) !== 'l')) {
+            targetX = rx; targetY = ry; foundSafe = true; break;
+          }
+        }
+        if (!foundSafe) { targetX = player.x; targetY = player.y; }
+      }
 
       const distToPlayer = Math.hypot(player.x - p.x, player.y - p.y);
-      if (distToPlayer > 7.5) {
-        // Loyal catch-up warp so pets never get lost behind walls!
-        const safeX = player.x + Math.cos(desiredAng) * 1.1;
-        const safeY = player.y + Math.sin(desiredAng) * 1.1;
-        p.x = !isWall(safeX, safeY) ? safeX : player.x;
-        p.y = !isWall(safeX, safeY) ? safeY : player.y;
+      if (distToPlayer > 8.2) {
+        // Loyal catch-up warp right in front-flank (never warping ground pets onto magma!)
+        const catchAng = player.angle + (scoutOffsets[idx] ?? 0.5);
+        const safeX = player.x + Math.cos(catchAng) * 1.45;
+        const safeY = player.y + Math.sin(catchAng) * 1.45;
+        const safeSpot = !isWall(safeX, safeY) && (isFlyer || getCellBiome(Math.floor(safeX), Math.floor(safeY)) !== 'l');
+        p.x = safeSpot ? safeX : player.x;
+        p.y = safeSpot ? safeY : player.y;
         spawnParticles(p.x, p.y, ['#4ade80', '#38bdf8', '#ffffff'], 10);
       } else {
         let vx = 0;
@@ -589,14 +826,14 @@
         const tx = targetX - p.x;
         const ty = targetY - p.y;
         const td = Math.hypot(tx, ty);
-        if (td > 0.35) {
-          const followSpd = Math.min(spec.speed * 1.3, td * 3.8);
+        if (td > 0.25) {
+          const followSpd = Math.min(spec.speed * speedMult, td * 4.4);
           vx += (tx / td) * followSpd;
           vy += (ty / td) * followSpd;
         }
-        // Personal-space cushion so loyal pets never crowd right into your face/crosshair!
-        if (distToPlayer < 1.15 && distToPlayer > 0.01) {
-          const push = (1.15 - distToPlayer) * 4.5;
+        // Personal-space cushion so guarding pets stay clearly IN FRONT without ever crowding your camera/crosshair!
+        if (distToPlayer < 1.25 && distToPlayer > 0.01) {
+          const push = (1.25 - distToPlayer) * 4.8;
           vx += ((p.x - player.x) / distToPlayer) * push;
           vy += ((p.y - player.y) / distToPlayer) * push;
         }
@@ -606,19 +843,21 @@
           const ox = p.x - other.x;
           const oy = p.y - other.y;
           const od = Math.hypot(ox, oy);
-          if (od > 0.001 && od < 0.8) {
-            vx += (ox / od) * 2.2;
-            vy += (oy / od) * 2.2;
+          if (od > 0.001 && od < 0.85) {
+            vx += (ox / od) * 2.4;
+            vy += (oy / od) * 2.4;
           }
         }
         const mx = vx * dt;
         const my = vy * dt;
         const pad = 0.25;
-        if (!isWall(p.x + mx + Math.sign(mx) * pad, p.y)) p.x += mx;
-        if (!isWall(p.x, p.y + my + Math.sign(my) * pad)) p.y += my;
+        const nextX = p.x + mx;
+        const nextY = p.y + my;
+        if (!isWall(nextX + Math.sign(mx) * pad, p.y) && (isFlyer || getCellBiome(Math.floor(nextX), Math.floor(p.y)) !== 'l')) p.x = nextX;
+        if (!isWall(p.x, nextY + Math.sign(my) * pad) && (isFlyer || getCellBiome(Math.floor(p.x), Math.floor(nextY)) !== 'l')) p.y = nextY;
       }
 
-      // Companion Combat AI: lock onto nearest visible bot (waterfall blocks LOS fairly!) and shoot friendly bolts!
+      // Companion Combat AI: lock onto nearest visible monster (waterfall blocks LOS fairly!), lunge forward & fire bolts!
       if (p.shootTimer > 0) p.shootTimer = Math.max(0, p.shootTimer - dt);
       if (p.shootTimer <= 0 && actionGraceTimer <= 0) {
         const effRange = spec.range + (p.level - 1) * 0.85;
@@ -636,8 +875,20 @@
           const dmg = Math.round(spec.damage * (1 + (p.level - 1) * 0.38));
           const cd = spec.cooldown * Math.pow(0.86, p.level - 1);
           p.shootTimer = cd;
+          p.attackAnim = 0.42;
+          p.aiState = 'attack';
           const aim = Math.atan2(bestEnemy.y - p.y, bestEnemy.x - p.x);
+
+          // Energetic little heroic attack lunge step toward target!
+          const lx = p.x + Math.cos(aim) * 0.22;
+          const ly = p.y + Math.sin(aim) * 0.22;
+          if (!isWall(lx, ly) && (isFlyer || getCellBiome(Math.floor(lx), Math.floor(ly)) !== 'l')) {
+            p.x = lx;
+            p.y = ly;
+          }
+
           audio.playPetShot(p.species);
+          spawnParticles(p.x + Math.cos(aim) * 0.3, p.y + Math.sin(aim) * 0.3, [spec.projColor, '#facc15', '#ffffff'], 5);
 
           const offsets = spec.twin ? [-0.07, 0.07] : [0];
           for (const off of offsets) {
@@ -818,8 +1069,8 @@
           }
         }
         modeTag = 'bot';
-        label = target.isBoss ? '👑 OVERLORD MEGA-BOT' : '🎯 NEXT BOT';
-        shortLabel = target.isBoss ? '👑 BOSS' : '🎯 Bot';
+        label = target.isBoss ? '👑 OVERLORD MEGA-BOT' : `🎯 ${(target.name || 'MONSTER').toUpperCase()}`;
+        shortLabel = target.isBoss ? '👑 BOSS' : '🎯 Foe';
       } else {
         const otherLayer = layerIndex === 0 ? 1 : 0;
         const botsOther = enemies.filter((e) => !e.isCritter && !e.isSummon && !e.cheered && e.layer === otherLayer);
@@ -924,11 +1175,11 @@
       if (layerIndex === 0 && remF1 === 0 && remF2 > 0) {
         objectiveText.textContent = `🔼 Floor 1 Clear! Ride Blue Lift to Floor 2 (${remF2} left)`;
       } else if (layerIndex === 1 && remF2 === 0 && remF1 > 0) {
-        objectiveText.textContent = `🔽 Roof Clear! Ride Purple Lift to Floor 1 (${remF1} left)`;
+        objectiveText.textContent = `🔽 Floor 2 Clear! Ride Purple Lift to Floor 1 (${remF1} left)`;
       } else if (layerIndex === 0 && remF2 > 0) {
-        objectiveText.textContent = `🎯 Blast ${remF1} Bots here (+${remF2} on Floor 2 🔼)`;
+        objectiveText.textContent = `🎯 Blast ${remF1} Monsters here (+${remF2} on Floor 2 🔼)`;
       } else {
-        objectiveText.textContent = `🎯 Blast ${remAll.length} more ${remAll.length === 1 ? 'Bot' : 'Bots'}`;
+        objectiveText.textContent = `🎯 Blast ${remAll.length} more ${remAll.length === 1 ? 'Monster' : 'Monsters'}`;
       }
     } else {
       objectiveText.textContent = layerIndex === 0
@@ -975,6 +1226,8 @@
         floorB: l.floorB,
         waterfallZone: wz,
         map: cloneMap(l.map),
+        heightMap: l.heightMap ? cloneMap(l.heightMap) : l.map.map((row) => row.map(() => 0)),
+        biomeMap: l.biomeMap ? cloneMap(l.biomeMap) : l.map.map((row) => row.map(() => 'g')),
         teleporters: (l.teleporters || []).map((t) => ({ ...t })),
         jumpPads: (l.jumpPads || []).map((j) => ({ ...j, kind: 'jumppad' })),
         powerups: (l.powerups || []).map((p) => ({ ...p, collected: false })),
@@ -1069,13 +1322,16 @@
     player.dashFlash = 0;
     player.dashCooldown = 0;
     player.teleportCooldown = 0;
+    player.terrainZ = getTerrainHeight(player.x, player.y, 0);
+    player.waterStepTimer = 0;
+    player.lavaBounceTimer = 0;
     player.jumpZ = 0;
     player.jumpVz = 0;
     player.launchVx = 0;
     player.launchVy = 0;
     player.strafeRoll = 0;
 
-    // Bring your loyal Pet Pack right alongside you into the new stage!
+    // Bring your loyal Pet Pack right in front of you into the new world!
     placePetsNearPlayer(0);
 
     equipAnim = 0.6;
@@ -1123,15 +1379,18 @@
     player.angle = tp.targetAngle;
     player.teleportCooldown = 2.0;
     player.invuln = Math.max(player.invuln, 1.8); // Safe landing shield guaranteed!
+    player.terrainZ = getTerrainHeight(player.x, player.y, layerIndex);
+    player.waterStepTimer = 0;
+    player.lavaBounceTimer = 0;
     player.jumpZ = 0;
     player.jumpVz = 0;
     player.bonkShake = 0;
     player.warpFlash = 1.0;
     player.warpColor = goingUp ? '#22d3ee' : '#a855f7';
-    player.warpLabel = goingUp ? '⬆️ TELEPORTED TO FLOOR 2: SKY DECK!' : '⬇️ TELEPORTED TO FLOOR 1: MAIN ARENA!';
+    player.warpLabel = goingUp ? `⬆️ TELEPORTED TO ${curLayer().name}!` : `⬇️ TELEPORTED TO ${curLayer().name}!`;
     player.warpSub = goingUp
-      ? '🛡️ Safe Landing Shield ON! Your Pet Pack warped with you — explore & blast Floor 2!'
-      : '🛡️ Safe Landing Shield ON! Follow the Big Arrow for Bots, Chests & the Gold Exit!';
+      ? '🛡️ Safe Landing Shield ON! Your Guarding Pets warped up too — explore & blast Floor 2!'
+      : '🛡️ Safe Landing Shield ON! Follow the Big Arrow for Monsters, Chests & the Gold Exit!';
     player.launchVx = 0;
     player.launchVy = 0;
     player.waterSplash = 0;
@@ -1172,7 +1431,7 @@
       showToast(`⬆️ ARRIVED ON ${curLayer().name}!`, 2.6);
       if (!coachFlags.visitedSkyDeck) {
         coachFlags.visitedSkyDeck = true;
-        showMascot('☁️ WELCOME TO FLOOR 2! Your Pets warped up too! Explore the Sky Chest, wild animals & bots, then ride the Purple Lift back!', 6.2);
+        showMascot('☁️ WELCOME TO FLOOR 2! Your Guarding Pets warped up too! Explore the Sky Chest, wild animals & monsters, then ride the Purple Lift back!', 6.2);
       }
     } else {
       showToast(`⬇️ BACK ON ${curLayer().name}!`, 2.4);
@@ -1194,21 +1453,30 @@
     }
 
     const wallFn = allowWaterfall ? isWall : isEnemyWall;
+    const isBlockedDrop = (px, py) => wallFn(px, py, lIdx) || getCellBiome(Math.floor(px), Math.floor(py), lIdx) === 'l';
     let dx = x;
     let dy = y;
-    if (wallFn(dx, dy, lIdx)) {
+    if (isBlockedDrop(dx, dy)) {
       const offsets = [[0.45, 0], [-0.45, 0], [0, 0.45], [0, -0.45], [0.45, 0.45], [-0.45, -0.45]];
       for (const [ox, oy] of offsets) {
-        if (!wallFn(x + ox, y + oy, lIdx)) { dx = x + ox; dy = y + oy; break; }
+        if (!isBlockedDrop(x + ox, y + oy)) { dx = x + ox; dy = y + oy; break; }
       }
-      if (wallFn(dx, dy, lIdx)) return;
+      if (isBlockedDrop(dx, dy)) {
+        const safe = findNearestSafeGround(x, y, lIdx);
+        if (safe && !isBlockedDrop(safe.x, safe.y)) {
+          dx = safe.x;
+          dy = safe.y;
+        } else {
+          return;
+        }
+      }
     }
     for (const tp of (L.teleporters || [])) {
       if (Math.hypot(tp.x - dx, tp.y - dy) < 1.1) {
         const ang = Math.atan2(dy - tp.y, dx - tp.x);
         const nx = tp.x + Math.cos(ang) * 1.25;
         const ny = tp.y + Math.sin(ang) * 1.25;
-        if (!wallFn(nx, ny, lIdx)) { dx = nx; dy = ny; }
+        if (!isBlockedDrop(nx, ny)) { dx = nx; dy = ny; }
       }
     }
 
@@ -1249,7 +1517,7 @@
 
     if (!coachFlags.firstDrop && lIdx === layerIndex) {
       coachFlags.firstDrop = true;
-      showMascot('🎁 LOOT DROP! Grab 🎒 Pack +1 (up to 5 pets!), 🍖 Pet Upgrades, ❤️ Health, 🛡️ Shields & ❄️ Freeze Orbs — walk near them to pick them up!', 6.4);
+      showMascot('🎁 LOOT DROP! Grab 🎒 Pack +1 (up to 5 pets!), 🍖 Pet Upgrades, ❤️ Health, 🛡️ Shields & ❄️ Freeze Orbs — walk near them or let your Pet fetch them!', 6.4);
     }
   }
 
@@ -1314,7 +1582,7 @@
         pushSkillshot(`🎒 PACK SIZE ${maxPets}/5! +200`, 0, 'secret');
         if (!coachFlags.firstPackUp) {
           coachFlags.firstPackUp = true;
-          showMascot(`🎒 SWEET! Your Pet Pack grew to ${maxPets}/5 slots! Walk up to another wild animal (pink dots on the Big Map) to grow your squad!`, 6.4);
+          showMascot(`🎒 SWEET! Your Pet Pack grew to ${maxPets}/5 slots! Walk up to another wild animal (pink diamonds on the Big Map) to grow your squad!`, 6.4);
         }
       } else {
         // Pack already at 5/5 max — convert into a bonus Pet Upgrade + big score reward!
@@ -2048,8 +2316,8 @@
       else if (e.bossPhase === 2) shots = [-0.26, 0, 0.26];
     }
 
-    const isMortar = e.kind === 'cannonbot';
-    // v10: Regular bots fire SLOW, super-dodgeable glowing orbs (2.0-2.25 u/s) so kids can weave, explore & kick-bounce!
+    const isMortar = e.kind === 'golem' || e.kind === 'knight_bot' || e.kind === 'cannonbot';
+    // Regular unique monsters fire SLOW, super-dodgeable glowing orbs (2.0-2.25 u/s) so kids can weave, pet-block & kick-bounce!
     // Overlord Mega-Bot Boss keeps fast, exciting projectiles (4.2-4.7 u/s)!
     const spd = e.isBoss ? (e.bossPhase >= 3 ? 4.7 : 4.2) : (isMortar ? 2.0 : 2.25);
     if (e.kind === 'llama') audio.playCritterAggro('llama');
@@ -2102,6 +2370,8 @@
     if (player.dashFlash > 0) player.dashFlash = Math.max(0, player.dashFlash - dt * 4.5);
     if (player.dashCooldown > 0) player.dashCooldown = Math.max(0, player.dashCooldown - dt);
     if (player.teleportCooldown > 0) player.teleportCooldown = Math.max(0, player.teleportCooldown - dt);
+    if (player.waterStepTimer > 0) player.waterStepTimer = Math.max(0, player.waterStepTimer - dt);
+    if (player.lavaBounceTimer > 0) player.lavaBounceTimer = Math.max(0, player.lavaBounceTimer - dt);
     if (actionGraceTimer > 0) actionGraceTimer = Math.max(0, actionGraceTimer - dt);
 
     // Timer-driven crosshair hit-pop (ZERO setTimeout race conditions!)
@@ -2193,6 +2463,33 @@
         if (!isWall(player.x + sx + Math.sign(sx) * pad, player.y)) player.x += sx;
         if (!isWall(player.x, player.y + sy + Math.sign(sy) * pad)) player.y += sy;
       }
+    }
+
+    // Smooth 2.5D Terrain Climbing & Descending + Pond Wading Splashes + Cartoon Magma Safety-Boing!
+    const targetTerrainZ = getTerrainHeight(player.x, player.y, layerIndex);
+    player.terrainZ += (targetTerrainZ - player.terrainZ) * Math.min(1, dt * 14);
+
+    const curBiome = getCellBiome(Math.floor(player.x), Math.floor(player.y), layerIndex);
+    if (curBiome === 'w' && moveDist > 0.004 && player.jumpZ <= 0.06 && player.waterStepTimer <= 0) {
+      player.waterStepTimer = 0.34;
+      audio.playWaterStep();
+      spawnParticles(
+        player.x + Math.cos(player.angle) * 0.42,
+        player.y + Math.sin(player.angle) * 0.42,
+        ['#22d3ee', '#bae6fd', '#ffffff'],
+        4
+      );
+    } else if (curBiome === 'l' && player.jumpZ <= 0.06 && player.lavaBounceTimer <= 0) {
+      // Kid-friendly cartoon magma hop (zero unfair instant deaths!) — launches you cleanly toward nearest stone/bridge!
+      player.lavaBounceTimer = 0.72;
+      player.jumpVz = 6.2;
+      const safe = findNearestSafeGround(player.x, player.y, layerIndex);
+      const bAng = Math.atan2(safe.y - player.y, safe.x - player.x);
+      player.launchVx = Math.cos(bAng) * 8.2;
+      player.launchVy = Math.sin(bAng) * 8.2;
+      audio.playLavaBoing();
+      spawnParticles(player.x, player.y, ['#f97316', '#facc15', '#ef4444', '#ffffff'], 20);
+      showToast('🔥 HOT MAGMA! BOING! USE THE STONE BRIDGES!', 2.2);
     }
 
     // Walk-Through Waterfall Splash FX & Secret Treasure Grotto Discovery!
@@ -2502,6 +2799,68 @@
             break;
           }
         } else {
+          // HEROIC GUARDING PETS: Actively intercept & SHIELD-BLOCK (or Lv.3+ DEFLECT!) incoming enemy shots!
+          let interceptedByPet = false;
+          for (const pet of pets) {
+            if (pet.layer !== layerIndex || (pet.guardCooldown || 0) > 0) continue;
+            const blockRad = p.kind === 'mortar' ? 1.28 : 1.12;
+            if (Math.hypot(pet.x - p.x, pet.y - p.y) < blockRad) {
+              const spec = PET_SPECIES[pet.species] || PET_SPECIES.pup;
+              pet.shieldFlash = 0.72;
+              pet.aiState = 'guard';
+              pet.guardCooldown = Math.max(0.85, (spec.guardCooldown || 2.2) * Math.pow(0.88, (pet.level || 1) - 1));
+              if ((pet.level || 1) >= 3) {
+                // CROWNED PET (Lv.3+) DEFLECTS THE SHOT RIGHT BACK AT THE NEAREST LIVING MONSTER!
+                let targetE = null;
+                let bestDefDist = 18.0;
+                for (const cand of enemies) {
+                  if (cand.cheered || cand.layer !== layerIndex) continue;
+                  const cd = Math.hypot(cand.x - p.x, cand.y - p.y);
+                  if (cd < bestDefDist && hasLineOfSight(p.x, p.y, cand.x, cand.y, layerIndex, true)) {
+                    bestDefDist = cd;
+                    targetE = cand;
+                  }
+                }
+                const rAng = targetE
+                  ? Math.atan2(targetE.y - p.y, targetE.x - p.x)
+                  : ((p.originX !== undefined && p.originY !== undefined)
+                    ? Math.atan2(p.originY - p.y, p.originX - p.x)
+                    : Math.atan2(-p.vy, -p.vx));
+                const rSpd = Math.max(13.5, Math.hypot(p.vx, p.vy) * 3.0);
+                p.fromPlayer = true;
+                p.isPetShot = true;
+                p.parried = true;
+                p.vx = Math.cos(rAng) * rSpd;
+                p.vy = Math.sin(rAng) * rSpd;
+                p.damage = p.kind === 'mortar' ? 95 : 78;
+                if (p.kind === 'mortar') {
+                  p.splash = 2.8;
+                  p.splashDamage = 72;
+                  p.parriedMortar = true;
+                }
+                p.knockback = 1.15;
+                p.word = '🛡️ PET DEFLECT!';
+                p.life = 2.6;
+                audio.playPetBlock(true);
+                spawnShockwave(pet.x, pet.y, 1.4, '#facc15', 0.34);
+                spawnParticles(pet.x, pet.y, ['#facc15', '#38bdf8', '#ffffff'], 22);
+                spawnFloatText(pet.x, pet.y, '🛡️ DEFLECTED! ↩️', '#facc15');
+                pushSkillshot(`🛡️ ${pet.emoji} PET DEFLECT! +100`, 100, 'crit');
+              } else {
+                // Lv.1-2 GUARD PET HEROICALLY BLOCKS THE SHOT WITH ENERGY SHIELD!
+                audio.playPetBlock(false);
+                spawnShockwave(pet.x, pet.y, 1.15, '#38bdf8', 0.30);
+                spawnParticles(pet.x, pet.y, ['#38bdf8', '#bae6fd', '#ffffff'], 18);
+                spawnFloatText(pet.x, pet.y, '🛡️ PROTECTED YOU!', '#38bdf8');
+                pushSkillshot(`🛡️ ${pet.emoji} PET SHIELD! +50`, 50, 'crit');
+                removed = true;
+              }
+              interceptedByPet = true;
+              break;
+            }
+          }
+          if (interceptedByPet) break;
+
           if (Math.hypot(player.x - p.x, player.y - p.y) < (p.kind === 'mortar' ? 0.56 : 0.46)) {
             if (player.jumpZ > 0.46) continue;
             bonkPlayer(p.originX ?? p.x, p.originY ?? p.y);
@@ -2514,7 +2873,7 @@
       if (removed) projectiles.splice(i, 1);
     }
 
-    // Update Armored Bots & Action Beasts on CURRENT Layer!
+    // Update Unique Cartoon Monsters & Boss on CURRENT Layer!
     for (const e of enemies.slice()) {
       if (e.layer !== layerIndex) continue;
 
@@ -2656,31 +3015,35 @@
           vx = (dxE / dist) * e.speed;
           vy = (dyE / dist) * e.speed;
         }
-      } else if (e.kind === 'llama') {
-        if (dist > 5.5) { vx = (dxE / dist) * e.speed; vy = (dyE / dist) * e.speed; }
-        else if (dist < 2.8) { vx = -(dxE / dist) * e.speed * 0.7; vy = -(dyE / dist) * e.speed * 0.7; }
+      } else if (e.kind === 'llama' || e.kind === 'astro_squid') {
+        if (dist > 6.2) { vx = (dxE / dist) * e.speed; vy = (dyE / dist) * e.speed; }
+        else if (dist < 3.2) { vx = -(dxE / dist) * e.speed * 0.65; vy = -(dyE / dist) * e.speed * 0.65; }
         else {
           const strafe = Math.atan2(dyE, dxE) + (Math.PI / 2) * e.wanderDir;
-          vx = Math.cos(strafe) * e.speed * 0.75;
-          vy = Math.sin(strafe) * e.speed * 0.75;
+          vx = Math.cos(strafe) * e.speed * 0.72;
+          vy = Math.sin(strafe) * e.speed * 0.72;
         }
-      } else if (e.kind === 'bee') {
-        const angToPlayer = Math.atan2(dyE, dxE) + Math.sin(time * 5 + e.bobOffset) * 0.34;
-        vx = Math.cos(angToPlayer) * e.speed;
-        vy = Math.sin(angToPlayer) * e.speed;
-      } else if (e.kind === 'spider' || e.kind === 'wolf' || e.kind === 'shark') {
-        // Distinct Cyber Shark Lunge + Spider/Wolf Pounce (readable 1.35x burst for 9-12s!)
+      } else if (e.kind === 'bee' || e.kind === 'wasp_bot' || e.kind === 'octo_ufo') {
+        const swayAmp = e.kind === 'octo_ufo' ? 0.44 : 0.36;
+        const angToPlayer = Math.atan2(dyE, dxE) + Math.sin(time * 4.2 + e.bobOffset) * swayAmp;
+        if (dist > 2.2) {
+          vx = Math.cos(angToPlayer) * e.speed;
+          vy = Math.sin(angToPlayer) * e.speed;
+        }
+      } else if (e.kind === 'spider' || e.kind === 'wolf' || e.kind === 'shark' || e.kind === 'dino_bot') {
+        // Distinct Cyber-Rex Chomp-Lunge (readable 1.32x burst for 9-12s!)
         e.leapTimer -= dt;
-        if (e.leapTimer <= 0 && dist < 5.6 && dist > 1.5 && canSee) {
-          e.leapTimer = 2.8 + Math.random() * 1.2;
+        if (e.leapTimer <= 0 && dist < 5.6 && dist > 1.6 && canSee) {
+          e.leapTimer = 3.0 + Math.random() * 1.4;
           e.leapAir = 1.0;
           if (e.isCritter) audio.playCritterAggro(e.kind);
           else audio.playDash();
-          spawnFloatText(e.x, e.y, e.kind === 'shark' ? 'SHARK LUNGE! 🦈' : (e.kind === 'spider' ? 'LUNGE! 🕷️' : 'POUNCE! 🐺'), '#38bdf8');
+          const lungeWord = e.kind === 'dino_bot' ? '🦖 CHOMP LUNGE!' : (e.kind === 'shark' ? 'SHARK LUNGE! 🦈' : 'LUNGE!');
+          spawnFloatText(e.x, e.y, lungeWord, '#4ade80');
         }
-        const burst = e.leapAir > 0 ? 1.35 : 1.0;
-        if (dist > 0.95) { vx = (dxE / dist) * e.speed * burst; vy = (dyE / dist) * e.speed * burst; }
-      } else if (dist > (e.isBoss ? 2.4 : 1.0)) {
+        const burst = e.leapAir > 0 ? 1.32 : 1.0;
+        if (dist > 1.1) { vx = (dxE / dist) * e.speed * burst; vy = (dyE / dist) * e.speed * burst; }
+      } else if (dist > (e.isBoss ? 2.6 : 1.25)) {
         vx = (dxE / dist) * e.speed;
         vy = (dyE / dist) * e.speed;
       }
@@ -2699,15 +3062,18 @@
       const mx = vx * dt;
       const my = vy * dt;
       const rad = 0.38;
-      if (!isEnemyWall(e.x + mx + Math.sign(mx) * rad, e.y, layerIndex)) e.x += mx;
-      if (!isEnemyWall(e.x, e.y + my + Math.sign(my) * rad, layerIndex)) e.y += my;
+      const isFlyerEnemy = e.kind === 'wasp_bot' || e.kind === 'octo_ufo' || e.kind === 'astro_squid' || e.kind === 'sprout' || e.kind === 'bee';
+      const nxE = e.x + mx;
+      const nyE = e.y + my;
+      if (!isEnemyWall(nxE + Math.sign(mx) * rad, e.y, layerIndex) && (isFlyerEnemy || getCellBiome(Math.floor(nxE), Math.floor(e.y)) !== 'l')) e.x = nxE;
+      if (!isEnemyWall(e.x, nyE + Math.sign(my) * rad, layerIndex) && (isFlyerEnemy || getCellBiome(Math.floor(e.x), Math.floor(nyE)) !== 'l')) e.y = nyE;
 
       const canContactBonk = e.dizzyTimer <= 0 && e.freezeTimer <= 0 && (!e.isCritter || e.critterAggro) && e.kind !== 'creeper';
       if (canContactBonk && dist < (e.isBoss ? 1.1 : 0.74)) {
         bonkPlayer(e.x, e.y);
       }
 
-      // Fair, Telegraphed Ranged Attacks (0.65s golden flash & relaxed slow orbs for regular bots; Boss stays spicy!)
+      // Fair, Telegraphed Ranged Attacks (0.65s golden flash & relaxed slow orbs for regular monsters; Boss stays spicy!)
       if (e.shoots && canSee && e.dizzyTimer <= 0 && e.freezeTimer <= 0 && (!e.isCritter || e.critterAggro)) {
         if (e.burstLeft > 0) {
           e.burstTick -= dt;
@@ -2722,7 +3088,7 @@
             fireEnemyVolley(e, dxE, dyE);
             e.shootTimer = e.isBoss
               ? (e.bossPhase >= 3 ? 1.3 : (e.bossPhase === 2 ? 1.6 : 1.95))
-              : (e.kind === 'cannonbot' ? 3.7 : 3.2);
+              : ((e.kind === 'golem' || e.kind === 'knight_bot' || e.kind === 'cannonbot') ? 3.7 : 3.2);
           }
         } else {
           e.shootTimer -= dt;
@@ -2846,53 +3212,148 @@
     }
   }
 
-  // ===== PANORAMIC 100° COMIC-ACTION MULTI-LAYER RENDERER =====
+  // ===== PANORAMIC 100° SCULPTED 2.5D TERRAIN & COMIC-ACTION RENDERER =====
   function getHorizonY() {
-    const base = H * (curLayer().horizonRatio || 0.48);
-    return base + player.jumpZ * 42;
+    return H * (curLayer().horizonRatio || 0.47);
+  }
+
+  // Fast, vibrant cartoon biome + elevation terrain color shader!
+  function getTerrainTopColor(stageIdx, biome, h, gx, gy, animTick) {
+    const chk = (gx + gy) & 1;
+    if (biome === 'w') {
+      // Sparkling Pond / Oasis / Starlight Lagoon with gentle moving wave glints!
+      const wave = ((gx * 3 + gy * 5 + animTick) & 7) === 0;
+      if (wave) return stageIdx === 2 ? '#e0f2fe' : '#bae6fd';
+      if (stageIdx === 2) return chk ? '#0ea5e9' : '#0284c7';
+      return chk ? '#22d3ee' : '#06b6d4';
+    }
+    if (biome === 'l') {
+      // Bubbling Glowing Magma River (cartoon bounce hazard!)
+      const bubble = ((gx * 5 + gy * 3 + animTick) & 7) === 0;
+      if (bubble) return '#fde047';
+      return chk ? '#f97316' : '#ea580c';
+    }
+    if (biome === 'b') {
+      // Wooden Timber Bridge (S1), Armored Stone Bridge (S2), Neon Star-Bridge (S3)!
+      if (stageIdx === 0) return chk ? '#d97706' : '#b45309';
+      if (stageIdx === 1) return chk ? '#a8a29e' : '#78716c';
+      return chk ? '#38bdf8' : '#4f46e5';
+    }
+    if (biome === 's') {
+      // Sandy Pond Shore / Volcanic Rim / Starlight Sand!
+      if (stageIdx === 0) return chk ? '#fde68a' : '#fcd34d';
+      if (stageIdx === 1) return chk ? '#d6d3d1' : '#a8a29e';
+      return chk ? '#818cf8' : '#6366f1';
+    }
+    if (biome === 'c') {
+      // Secret Waterfall Grotto Floor!
+      if (stageIdx === 0) return chk ? '#14b8a6' : '#0d9488';
+      if (stageIdx === 1) return chk ? '#06b6d4' : '#0891b2';
+      return chk ? '#a855f7' : '#7e22ce';
+    }
+    // Elevation-tiered Hills, Meadows, Ridges & Crater Summits!
+    if (stageIdx === 0) {
+      if (h >= 0.48) return chk ? '#bef264' : '#a3e635'; // Sunlit High Ridge!
+      if (h >= 0.24) return chk ? '#86efac' : '#4ade80'; // Bright Emerald Hill!
+      return chk ? '#4ade80' : '#22c55e';                // Lush Meadow Valley!
+    }
+    if (stageIdx === 1) {
+      if (h >= 0.40) return chk ? '#d6d3d1' : '#a8a29e'; // Sunlit Caldera Ridge!
+      if (h >= 0.18) return chk ? '#a8a29e' : '#78716c'; // Basalt Slope!
+      return chk ? '#78716c' : '#57534e';                // Deep Volcano Floor!
+    }
+    // Stage 3 · Starlight Crater
+    if (h >= 0.38) return chk ? '#818cf8' : '#6366f1';   // Bright Cosmic Rim!
+    if (h >= 0.18) return chk ? '#6366f1' : '#4f46e5';   // Violet Slope!
+    return chk ? '#4338ca' : '#312e81';                  // Deep Crater Basin!
+  }
+
+  function getTerrainRiserColors(stageIdx, biome, side) {
+    if (biome === 'b') {
+      if (stageIdx === 0) return { wall: side ? '#78350f' : '#92400e', lip: '#facc15' };
+      if (stageIdx === 1) return { wall: side ? '#44403c' : '#57534e', lip: '#f97316' };
+      return { wall: side ? '#1e1b4b' : '#312e81', lip: '#22d3ee' };
+    }
+    if (stageIdx === 0) return { wall: side ? '#713f12' : '#92400e', lip: '#22c55e' };
+    if (stageIdx === 1) return { wall: side ? '#292524' : '#44403c', lip: '#ea580c' };
+    return { wall: side ? '#1e1b4b' : '#312e81', lip: '#38bdf8' };
   }
 
   function drawSkyAndPerspectiveFloor(horizonY) {
     const L = curLayer();
-    const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
+    // Extend crisp sky/horizon mist cleanly behind open Floor-2 sky railings & distant cliff valleys (no flat floor slab in sky!)
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, H);
     skyGrad.addColorStop(0, stage.skyTop);
-    skyGrad.addColorStop(1, stage.skyBottom);
+    skyGrad.addColorStop(Math.min(0.68, (horizonY + 18) / H), stage.skyBottom);
+    skyGrad.addColorStop(1, stageIndex === 0 ? '#bae6fd' : stageIndex === 1 ? '#7c2d12' : '#1e1b4b');
     ctx.fillStyle = skyGrad;
-    ctx.fillRect(0, 0, W, horizonY + 12);
+    ctx.fillRect(0, 0, W, H);
 
     const wrapW = W * 1.9;
     const shift = (((player.angle / (Math.PI * 2)) * wrapW) % wrapW + wrapW) % wrapW;
     const wrapX = (base) => ((base - shift) % wrapW + wrapW) % wrapW - wrapW * 0.15;
 
     if (stageIndex === 0) {
-      for (let i = 0; i < 4; i++) {
-        const bx = wrapX(i * (wrapW / 4) + 140);
-        const sway = Math.sin(time * 1.3 + i * 1.8) * 95;
-        ctx.fillStyle = 'rgba(224, 242, 254, 0.16)';
+      // Stage 1 · EMERALD VALLEY: Golden Sun, Fluffy Clouds, Layered Emerald Mountains, Distant Waterfalls & Soaring Birds!
+      const sunX = wrapX(wrapW * 0.22);
+      ctx.fillStyle = 'rgba(254, 240, 138, 0.32)';
+      ctx.beginPath(); ctx.arc(sunX, 74, 58, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath(); ctx.arc(sunX, 74, 34, 0, Math.PI * 2); ctx.fill();
+
+      // Fluffy cartoon clouds drifting across sky
+      for (let c = 0; c < 6; c++) {
+        const cx0 = wrapX(c * (wrapW / 6) + time * (10 + (c % 3) * 5));
+        const cy0 = 44 + (c % 3) * 32;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
         ctx.beginPath();
-        ctx.moveTo(bx - 12, horizonY); ctx.lineTo(bx + sway - 46, 0);
-        ctx.lineTo(bx + sway + 46, 0); ctx.lineTo(bx + 12, horizonY);
-        ctx.closePath(); ctx.fill();
+        ctx.arc(cx0, cy0, 22, 0, Math.PI * 2);
+        ctx.arc(cx0 + 22, cy0 - 6, 26, 0, Math.PI * 2);
+        ctx.arc(cx0 + 46, cy0 + 2, 20, 0, Math.PI * 2);
+        ctx.fill();
       }
-      for (let i = 0; i < 16; i++) {
-        const tx = wrapX(i * (wrapW / 16));
-        const th = 42 + ((i * 37) % 86);
-        const tw = 46 + (i % 3) * 18;
-        ctx.fillStyle = i % 2 === 0 ? '#1e3a8a' : '#1e293b';
-        ctx.fillRect(tx, horizonY - th, tw, th);
-        ctx.fillStyle = i % 3 === 0 ? '#facc15' : '#38bdf8';
-        ctx.fillRect(tx + 8, horizonY - th + 10, tw - 16, 6);
-        if (th > 75) ctx.fillRect(tx + 8, horizonY - th + 24, tw - 16, 5);
+
+      // Far misty blue-green mountain range + twin distant cascading waterfalls!
+      ctx.fillStyle = '#0d9488';
+      ctx.beginPath(); ctx.moveTo(0, horizonY + 34);
+      for (let x = 0; x <= W + 40; x += 32) {
+        const mh = 54 + Math.sin((x + shift * 0.35) * 0.008) * 32 + Math.cos((x + shift * 0.35) * 0.019) * 18;
+        ctx.lineTo(x, horizonY - mh);
       }
-      for (let i = 0; i < 3; i++) {
-        const jx = wrapX(i * 620 + time * (130 + i * 25));
-        const jy = 56 + i * 40 + Math.sin(time * 3 + i) * 10;
-        ctx.strokeStyle = 'rgba(255,255,255,0.65)'; ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.moveTo(jx - 16, jy); ctx.lineTo(jx - 72, jy); ctx.stroke();
-        ctx.fillStyle = '#ef4444'; ctx.strokeStyle = '#020617'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.moveTo(jx + 20, jy); ctx.lineTo(jx - 14, jy - 10); ctx.lineTo(jx - 8, jy + 8); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.lineTo(W, horizonY + 34); ctx.closePath(); ctx.fill();
+
+      // Distant glistening mountain waterfalls!
+      for (let w = 0; w < 2; w++) {
+        const wfx = wrapX(wrapW * (0.34 + w * 0.44));
+        ctx.fillStyle = 'rgba(103, 232, 249, 0.72)';
+        ctx.fillRect(wfx - 7, horizonY - 82, 14, 114);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+        const shY = ((time * 48 + w * 30) % 92);
+        ctx.fillRect(wfx - 3, horizonY - 80 + shY, 6, 14);
+      }
+
+      // Closer lush emerald forested foothills
+      ctx.fillStyle = '#15803d';
+      ctx.beginPath(); ctx.moveTo(0, horizonY + 38);
+      for (let x = 0; x <= W + 40; x += 28) {
+        const mh = 26 + Math.abs(Math.sin((x + shift * 0.6) * 0.012)) * 34;
+        ctx.lineTo(x, horizonY - mh);
+      }
+      ctx.lineTo(W, horizonY + 38); ctx.closePath(); ctx.fill();
+
+      // Cheerful cartoon birds gliding in the valley sky!
+      ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+      for (let b = 0; b < 4; b++) {
+        const bx = wrapX(b * 460 + time * (55 + b * 12));
+        const by = 68 + b * 24 + Math.sin(time * 4 + b) * 8;
+        const flap = Math.sin(time * 10 + b * 2) * 5;
+        ctx.beginPath();
+        ctx.moveTo(bx - 9, by + flap); ctx.quadraticCurveTo(bx - 4, by - 5, bx, by);
+        ctx.quadraticCurveTo(bx + 4, by - 5, bx + 9, by + flap);
+        ctx.stroke();
       }
     } else if (stageIndex === 1) {
+      // Stage 2 · MAGMA RIDGE & OASIS: Blazing Sun, Erupting Cartoon Volcano & Rugged Basalt Ridges!
       const sunX = wrapX(wrapW * 0.25);
       ctx.fillStyle = '#fde047';
       ctx.beginPath(); ctx.arc(sunX, horizonY - 46, 58, 0, Math.PI * 2); ctx.fill();
@@ -2900,8 +3361,8 @@
       const vx = wrapX(wrapW * 0.56);
       ctx.fillStyle = '#292524'; ctx.strokeStyle = '#020617'; ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.moveTo(vx - 150, horizonY); ctx.lineTo(vx - 36, horizonY - 128);
-      ctx.lineTo(vx + 36, horizonY - 128); ctx.lineTo(vx + 150, horizonY);
+      ctx.moveTo(vx - 150, horizonY + 34); ctx.lineTo(vx - 36, horizonY - 128);
+      ctx.lineTo(vx + 36, horizonY - 128); ctx.lineTo(vx + 150, horizonY + 34);
       ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#f97316';
       ctx.beginPath(); ctx.ellipse(vx, horizonY - 128, 36, 10, 0, 0, Math.PI * 2); ctx.fill();
@@ -2912,13 +3373,14 @@
         ctx.beginPath(); ctx.arc(sx, sy, 14 + s * 3, 0, Math.PI * 2); ctx.fill();
       }
       ctx.fillStyle = '#44403c';
-      ctx.beginPath(); ctx.moveTo(0, horizonY);
+      ctx.beginPath(); ctx.moveTo(0, horizonY + 38);
       for (let x = 0; x <= W + 40; x += 36) {
         const hy = horizonY - 22 - Math.abs(Math.sin((x + shift * 0.6) * 0.012)) * 34;
         ctx.lineTo(x, hy);
       }
-      ctx.lineTo(W, horizonY); ctx.closePath(); ctx.fill();
+      ctx.lineTo(W, horizonY + 38); ctx.closePath(); ctx.fill();
     } else {
+      // Stage 3 · STARLIGHT CRATER: Twinkling Stars, Ringed Planet, Zipping UFOs & Purple Crater Rim!
       for (let i = 0; i < 52; i++) {
         const sx = wrapX(i * 83);
         const sy = 14 + ((i * 47) % Math.max(40, horizonY - 30));
@@ -2944,86 +3406,48 @@
           ctx.beginPath(); ctx.arc(ufoX + lx, ufoY + 2, 3.2, 0, Math.PI * 2); ctx.fill();
         });
       }
-    }
 
-    const bandH = 5;
-    const dirX = Math.cos(player.angle);
-    const dirY = Math.sin(player.angle);
-    const tanHalf = Math.tan(FOV / 2);
-    const planeX = -dirY * tanHalf;
-    const planeY = dirX * tanHalf;
-    const leftDirX = dirX - planeX;
-    const leftDirY = dirY - planeY;
-    const rightDirX = dirX + planeX;
-    const rightDirY = dirY + planeY;
-
-    ctx.fillStyle = L.floorA;
-    ctx.fillRect(0, horizonY, W, H - horizonY);
-
-    const cols = 48;
-    const cellW = W / cols;
-    for (let sy = horizonY + 3; sy < H; sy += bandH) {
-      const rowDist = (WALL_SCALE * 0.5) / (sy - horizonY);
-      if (rowDist > 26) continue;
-      const fx0 = player.x + rowDist * leftDirX;
-      const fy0 = player.y + rowDist * leftDirY;
-      const stepX = (rowDist * (rightDirX - leftDirX)) / cols;
-      const stepY = (rowDist * (rightDirY - leftDirY)) / cols;
-
-      let fx = fx0;
-      let fy = fy0;
-      for (let c = 0; c < cols; c++) {
-        const gx = Math.floor(fx);
-        const gy = Math.floor(fy);
-        if ((gx + gy) & 1) {
-          ctx.fillStyle = L.floorB;
-          ctx.fillRect(c * cellW, sy, cellW + 1, bandH + 1);
-        }
-        // Subtle neon tech grid nodes on arena floor!
-        if (rowDist < 13 && ((gx * 5 + gy * 11) & 7) === 0) {
-          const fracX = fx - gx;
-          const fracY = fy - gy;
-          if (fracX > 0.44 && fracX < 0.56 && fracY > 0.44 && fracY < 0.56) {
-            ctx.fillStyle = stageIndex === 0 ? '#38bdf8' : stageIndex === 1 ? '#f97316' : '#a855f7';
-            ctx.fillRect(c * cellW + 2, sy, Math.max(4, cellW * 0.36), bandH);
-          }
-        }
-        fx += stepX;
-        fy += stepY;
+      // Distant jagged cosmic crater ridge
+      ctx.fillStyle = '#1e1b4b';
+      ctx.beginPath(); ctx.moveTo(0, horizonY + 38);
+      for (let x = 0; x <= W + 40; x += 36) {
+        const hy = horizonY - 18 - Math.abs(Math.sin((x + shift * 0.5) * 0.015)) * 32;
+        ctx.lineTo(x, hy);
       }
-    }
-
-    if (layerIndex === 0) {
-      ctx.fillStyle = 'rgba(2, 6, 23, 0.55)';
-      ctx.fillRect(0, horizonY - 1, W, 2);
+      ctx.lineTo(W, horizonY + 38); ctx.closePath(); ctx.fill();
     }
   }
 
-  // Project and draw jagged 3D Electric Lightning Beams with per-segment wall occlusion!
-  function renderBeams(horizonY, dirX, dirY, planeX, planeY, invDet, zBuffer) {
+  // Project and draw jagged 3D Electric Lightning Beams with elevation + per-segment wall occlusion!
+  function renderBeams(horizonY, eyeH, dirX, dirY, planeX, planeY, invDet, zBuffer) {
     if (!beams.length) return;
     const nearZ = 0.22;
+    const projectY = (worldH, dist) => horizonY - ((worldH - eyeH) * WALL_SCALE) / Math.max(0.09, dist);
     for (const bm of beams) {
       let ax = invDet * (dirY * (bm.x1 - player.x) - dirX * (bm.y1 - player.y));
       let ay = invDet * (-planeY * (bm.x1 - player.x) + planeX * (bm.y1 - player.y));
       let bx = invDet * (dirY * (bm.x2 - player.x) - dirX * (bm.y2 - player.y));
       let by = invDet * (-planeY * (bm.x2 - player.x) + planeX * (bm.y2 - player.y));
+      let h1 = getTerrainHeight(bm.x1, bm.y1) + 0.45;
+      let h2 = getTerrainHeight(bm.x2, bm.y2) + 0.5;
 
       if (ay < nearZ && by < nearZ) continue;
       if (ay < nearZ) {
         const t = (nearZ - ay) / (by - ay);
         ax += (bx - ax) * t;
+        h1 += (h2 - h1) * t;
         ay = nearZ;
       } else if (by < nearZ) {
         const t = (nearZ - by) / (ay - by);
         bx += (ax - bx) * t;
+        h2 += (h1 - h2) * t;
         by = nearZ;
       }
 
       const sx1 = (W / 2) * (1 + ax / ay);
-      const sy1 = horizonY + (ay < 0.7 ? 26 * (1 - ay / 0.7) : 0);
+      const sy1 = projectY(h1, ay) + (ay < 0.7 ? 24 * (1 - ay / 0.7) : 0);
       const sx2 = (W / 2) * (1 + bx / by);
-      const sy2 = horizonY;
+      const sy2 = projectY(h2, by);
 
       const alpha = Math.max(0, bm.life / bm.maxLife);
       const segs = 7;
@@ -3034,7 +3458,6 @@
         pts.push([sx1 + (sx2 - sx1) * t, sy1 + (sy2 - sy1) * t + jit, t]);
       }
 
-      // Collect segments whose perspective-correct midpoint lies in front of zBuffer walls
       const visibleSegs = [];
       for (let k = 0; k < segs; k++) {
         const [xA, yA, tA] = pts[k];
@@ -3053,7 +3476,6 @@
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
 
-      // Outer neon glow beam
       ctx.strokeStyle = bm.color;
       ctx.lineWidth = bm.width * 2.1 * alpha;
       ctx.beginPath();
@@ -3063,7 +3485,6 @@
       }
       ctx.stroke();
 
-      // Crisp bright inner plasma core
       ctx.strokeStyle = bm.coreColor;
       ctx.lineWidth = Math.max(2, bm.width * 0.75 * alpha);
       ctx.stroke();
@@ -3081,7 +3502,6 @@
       let rel = Math.atan2(da.y - player.y, da.x - player.x) - player.angle;
       while (rel > Math.PI) rel -= Math.PI * 2;
       while (rel < -Math.PI) rel += Math.PI * 2;
-      // Map forward (0) to top of crosshair (-PI/2), right (+PI/2) to right (0), behind (PI) to bottom (+PI/2)
       const screenAng = rel - Math.PI / 2;
       const alpha = Math.max(0, da.life / da.maxLife);
       ctx.save();
@@ -3112,7 +3532,6 @@
     const secondary = goingUp ? '#38bdf8' : '#ec4899';
 
     ctx.save();
-    // Translucent cosmic tunnel wash
     const bgGrad = ctx.createRadialGradient(cx, cy, 30, cx, cy, W * 0.65);
     bgGrad.addColorStop(0, `rgba(255, 255, 255, ${wf * 0.42})`);
     bgGrad.addColorStop(0.45, goingUp ? `rgba(14, 165, 233, ${wf * 0.55})` : `rgba(147, 51, 234, ${wf * 0.55})`);
@@ -3120,7 +3539,6 @@
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, W, H);
 
-    // 24 radial hyper-speed comic warp lines streaking outward from screen center!
     ctx.lineCap = 'round';
     for (let i = 0; i < 24; i++) {
       const ang = (i / 24) * Math.PI * 2 + (1 - wf) * (goingUp ? 2.4 : -2.4);
@@ -3135,7 +3553,6 @@
       ctx.stroke();
     }
 
-    // Concentric spinning neon vortex portal rings!
     for (let k = 0; k < 4; k++) {
       const ringProg = ((1 - wf) * 1.8 + k * 0.25) % 1;
       const rr = 55 + ringProg * (W * 0.52);
@@ -3147,7 +3564,6 @@
       ctx.stroke();
     }
 
-    // Bold unmistakable center-top Arrival Banner explaining exactly what happened!
     ctx.globalAlpha = Math.min(1, wf * 1.65);
     const titleText = player.warpLabel || (goingUp ? '⬆️ TELEPORTED TO FLOOR 2!' : '⬇️ TELEPORTED TO FLOOR 1!');
     const subText = player.warpSub || '';
@@ -3181,11 +3597,15 @@
     if (!stage) return;
     const L = curLayer();
     const m = L.map;
+    const rows = m.length;
+    const cols = m[0].length;
     const horizonY = getHorizonY();
+    const eyeH = 0.54 + player.terrainZ + player.jumpZ * 0.44;
+    const projectY = (worldH, dist) => horizonY - ((worldH - eyeH) * WALL_SCALE) / Math.max(0.09, dist);
     const TEX_SIZE = window.CartoonArt.TEX_SIZE;
+    const animTick = Math.floor(time * 5);
 
     ctx.save();
-    // Brief dynamic warp zoom pulse + strafe tilt + impact shake
     if (player.warpFlash > 0.02) {
       const zScale = 1 + player.warpFlash * 0.085;
       ctx.translate(W / 2, H / 2);
@@ -3206,12 +3626,14 @@
 
     const zBuffer = new Float32Array(NUM_RAYS);
     const waterfallHits = new Array(NUM_RAYS).fill(null);
+    const raySpans = new Array(NUM_RAYS);
     const dirX = Math.cos(player.angle);
     const dirY = Math.sin(player.angle);
     const tanHalf = Math.tan(FOV / 2);
     const planeX = -dirY * tanHalf;
     const planeY = dirX * tanHalf;
 
+    // TRUE 2.5D SCULPTED TERRAIN RAYCASTER (Rolling Hills, Cliff Risers, Ponds, Bridges, Magma & Waterfalls!)
     for (let i = 0; i < NUM_RAYS; i++) {
       const cameraX = (2 * (i + 0.5)) / NUM_RAYS - 1;
       const rayDirX = dirX + planeX * cameraX;
@@ -3228,64 +3650,177 @@
       if (rayDirY < 0) { stepY = -1; sideDistY = (player.y - mapY) * deltaDistY; }
       else { stepY = 1; sideDistY = (mapY + 1.0 - player.y) * deltaDistY; }
 
+      const spans = [];
+      let prevDist = 0.09;
+      let prevGX = mapX;
+      let prevGY = mapY;
+      let prevH = getCellHeight(mapX, mapY);
+      let prevBiome = getCellBiome(mapX, mapY);
+      let prevRiserFromH = prevH;
+      let prevSide = 0;
+
       let hit = 0;
-      let side = 0;
+      let hitSide = 0;
+      let hitDist = 36;
       let steps = 0;
-      while (hit === 0 && steps < 48) {
+
+      while (hit === 0 && steps < 56) {
         steps++;
-        if (sideDistX < sideDistY) { sideDistX += deltaDistX; mapX += stepX; side = 0; }
-        else { sideDistY += deltaDistY; mapY += stepY; side = 1; }
+        let nextDist;
+        if (sideDistX < sideDistY) {
+          nextDist = sideDistX;
+          sideDistX += deltaDistX;
+          mapX += stepX;
+          hitSide = 0;
+        } else {
+          nextDist = sideDistY;
+          sideDistY += deltaDistY;
+          mapY += stepY;
+          hitSide = 1;
+        }
+
+        const safeFar = Math.max(prevDist, nextDist);
+        spans.push({
+          dNear: prevDist,
+          dFar: safeFar,
+          h: prevH,
+          biome: prevBiome,
+          gx: prevGX,
+          gy: prevGY,
+          riserFromH: prevRiserFromH,
+          side: prevSide,
+          yNear: projectY(prevH, prevDist),
+          yFar: projectY(prevH, safeFar),
+        });
+
         let cell = 1;
-        if (mapY >= 0 && mapY < m.length && mapX >= 0 && mapX < m[0].length) cell = m[mapY][mapX];
-        // Record translucent walk-through Waterfall Curtain (Tile 16) and keep marching to the solid cave wall behind!
+        if (mapY >= 0 && mapY < rows && mapX >= 0 && mapX < cols) cell = m[mapY][mapX];
+
         if (cell === 16) {
+          // Record translucent walk-through Waterfall Curtain anchored cleanly to terrain elevation & matching canyon rim!
+          const wfDist = Math.max(0.22, nextDist);
+          const wfBaseH = getCellHeight(mapX, mapY);
+          const wfTopH = Math.max(wfBaseH + 1.15, 1.44);
           if (!waterfallHits[i]) {
-            const wfDist = Math.max(0.22, side === 0 ? sideDistX - deltaDistX : sideDistY - deltaDistY);
-            let wfWallX = side === 0 ? player.y + wfDist * rayDirY : player.x + wfDist * rayDirX;
+            let wfWallX = hitSide === 0 ? player.y + wfDist * rayDirY : player.x + wfDist * rayDirX;
             wfWallX -= Math.floor(wfWallX);
             let wfTexX = Math.floor(wfWallX * TEX_SIZE);
-            if ((side === 0 && rayDirX < 0) || (side === 1 && rayDirY > 0)) wfTexX = TEX_SIZE - 1 - wfTexX;
-            const wfH = Math.min(H * 2.0, WALL_SCALE / wfDist);
+            if ((hitSide === 0 && rayDirX < 0) || (hitSide === 1 && rayDirY > 0)) wfTexX = TEX_SIZE - 1 - wfTexX;
+            const yTop = projectY(wfTopH, wfDist);
+            const yBot = projectY(wfBaseH, wfDist);
             waterfallHits[i] = {
               perpDist: wfDist,
               texX: wfTexX,
-              wallH: wfH,
-              drawStart: horizonY - wfH / 2,
+              drawStart: yTop,
+              wallH: Math.max(2, yBot - yTop),
+              yBot,
             };
           }
+          const oldH = prevH;
+          prevDist = Math.max(0.09, nextDist);
+          prevGX = mapX;
+          prevGY = mapY;
+          prevH = wfBaseH;
+          prevBiome = getCellBiome(mapX, mapY);
+          prevRiserFromH = oldH;
+          prevSide = hitSide;
           continue;
         }
-        hit = cell;
-      }
 
-      const perpDist = Math.max(0.15, side === 0 ? sideDistX - deltaDistX : sideDistY - deltaDistY);
-      zBuffer[i] = perpDist;
-
-      const wallH = Math.min(H * 2.0, WALL_SCALE / perpDist);
-      const drawStart = horizonY - wallH / 2;
-
-      let wallX = side === 0 ? player.y + perpDist * rayDirY : player.x + perpDist * rayDirX;
-      wallX -= Math.floor(wallX);
-      let texX = Math.floor(wallX * TEX_SIZE);
-      if ((side === 0 && rayDirX < 0) || (side === 1 && rayDirY > 0)) {
-        texX = TEX_SIZE - 1 - texX;
-      }
-
-      const isOpenRailing = hit >= 13 && hit <= 15;
-      const tex = textures[hit] || textures[1];
-      ctx.drawImage(tex, texX, 0, 1, TEX_SIZE, i * STRIP_W, drawStart, STRIP_W + 0.6, wallH);
-
-      if (!isOpenRailing) {
-        if (side === 1) {
-          ctx.fillStyle = 'rgba(2, 6, 23, 0.14)';
-          ctx.fillRect(i * STRIP_W, drawStart, STRIP_W + 0.6, wallH);
+        if (cell === 0) {
+          const oldH = prevH;
+          prevDist = Math.max(0.09, nextDist);
+          prevGX = mapX;
+          prevGY = mapY;
+          prevH = getCellHeight(mapX, mapY);
+          prevBiome = getCellBiome(mapX, mapY);
+          prevRiserFromH = oldH;
+          prevSide = hitSide;
+        } else {
+          hit = cell;
+          hitDist = Math.max(0.14, nextDist);
         }
-        ctx.fillStyle = '#020617';
-        ctx.fillRect(i * STRIP_W, drawStart, STRIP_W + 0.6, 2);
-        ctx.fillRect(i * STRIP_W, drawStart + wallH - 2, STRIP_W + 0.6, 2);
-      } else {
-        ctx.fillStyle = '#020617';
-        ctx.fillRect(i * STRIP_W, drawStart + wallH - 2, STRIP_W + 0.6, 2);
+      }
+
+      zBuffer[i] = hitDist;
+      raySpans[i] = spans;
+
+      const xPos = Math.floor(i * STRIP_W);
+      const colW = Math.ceil(STRIP_W + 0.85);
+
+      // 1. Draw Solid Wall / Canyon Cliff / Sky Railing at back of column
+      if (hit > 0) {
+        const isOpenRailing = hit >= 13 && hit <= 15;
+        const wallBaseH = isOpenRailing ? prevH : Math.min(prevH, -0.18);
+        const wallTopH = isOpenRailing ? (prevH + 0.92) : Math.max(prevH + 1.15, 1.44);
+        const yWallTop = projectY(wallTopH, hitDist);
+        const yWallBot = projectY(wallBaseH, hitDist);
+        const wallH = Math.max(1, yWallBot - yWallTop);
+
+        let wallX = hitSide === 0 ? player.y + hitDist * rayDirY : player.x + hitDist * rayDirX;
+        wallX -= Math.floor(wallX);
+        let texX = Math.floor(wallX * TEX_SIZE);
+        if ((hitSide === 0 && rayDirX < 0) || (hitSide === 1 && rayDirY > 0)) {
+          texX = TEX_SIZE - 1 - texX;
+        }
+
+        const tex = textures[hit] || textures[1];
+        ctx.drawImage(tex, texX, 0, 1, TEX_SIZE, xPos, yWallTop, colW, wallH);
+
+        if (!isOpenRailing) {
+          if (hitSide === 1) {
+            ctx.fillStyle = 'rgba(2, 6, 23, 0.14)';
+            ctx.fillRect(xPos, yWallTop, colW, wallH);
+          }
+          ctx.fillStyle = '#020617';
+          ctx.fillRect(xPos, yWallTop, colW, 2);
+          ctx.fillRect(xPos, yWallBot - 2, colW, 2);
+        } else {
+          ctx.fillStyle = '#020617';
+          ctx.fillRect(xPos, yWallBot - 2, colW, 2);
+        }
+      }
+
+      // 2. Draw Walkable 2.5D Terrain Spans BACK-TO-FRONT (Top Surfaces + 3D Cliff/Hill Risers!)
+      for (let k = spans.length - 1; k >= 0; k--) {
+        const sp = spans[k];
+
+        // Top Surface of walkable hill/valley/pond/bridge/lava tile (visible whenever tile is below eye height)
+        if (sp.h < eyeH && sp.yNear > sp.yFar && sp.yFar < H && sp.yNear > 0) {
+          const topY = Math.max(0, Math.floor(sp.yFar));
+          const botY = Math.min(H, Math.ceil(sp.yNear + 0.7));
+          if (botY > topY) {
+            ctx.fillStyle = getTerrainTopColor(stageIndex, sp.biome, sp.h, sp.gx, sp.gy, animTick);
+            ctx.fillRect(xPos, topY, colW, botY - topY);
+
+            // Subtle crisp bridge plank railing stripes & water edge highlights!
+            if (sp.biome === 'b' && sp.dNear < 14 && (botY - topY) >= 5) {
+              ctx.fillStyle = stageIndex === 2 ? 'rgba(224, 242, 254, 0.45)' : 'rgba(2, 6, 23, 0.2)';
+              ctx.fillRect(xPos, topY, colW, 1.5);
+            }
+          }
+        }
+
+        // 3D Vertical Cliff / Ramp Riser Face when stepping UP onto a hill, bridge, or pond shore!
+        if (sp.h > sp.riserFromH + 0.015) {
+          const yRiserTop = sp.yNear;
+          const yRiserBot = projectY(sp.riserFromH, sp.dNear);
+          if (yRiserBot > yRiserTop && yRiserTop < H && yRiserBot > 0) {
+            const rt = Math.max(0, Math.floor(yRiserTop));
+            const rb = Math.min(H, Math.ceil(yRiserBot + 0.7));
+            if (rb > rt) {
+              const rc = getTerrainRiserColors(stageIndex, sp.biome, sp.side);
+              ctx.fillStyle = rc.wall;
+              ctx.fillRect(xPos, rt, colW, rb - rt);
+              // Cartoon turf / neon rim overhang + crisp dark ink crest edge!
+              const lipH = Math.min(rb - rt, Math.max(2, Math.round((yRiserBot - yRiserTop) * 0.22)));
+              ctx.fillStyle = rc.lip;
+              ctx.fillRect(xPos, rt, colW, lipH);
+              ctx.fillStyle = '#020617';
+              ctx.fillRect(xPos, rt, colW, 1.5);
+            }
+          }
+        }
       }
     }
 
@@ -3298,7 +3833,10 @@
     for (const b of (L.barrels || [])) if (!b.exploded) sprites.push({ type: 'prop', data: b, x: b.x, y: b.y, scale: 0.9 });
     for (const pn of (L.pinatas || [])) if (!pn.smashed) sprites.push({ type: 'prop', data: pn, x: pn.x, y: pn.y, scale: 0.9 });
     for (const dk of (L.secrets || [])) if (!dk.collected) sprites.push({ type: 'prop', data: dk, x: dk.x, y: dk.y, scale: 0.82 });
-    for (const sc of L.scenicProps) sprites.push({ type: 'prop', data: sc, x: sc.x, y: sc.y, scale: 1.32 });
+    for (const sc of L.scenicProps) {
+      const scScale = sc.kind === 'tree' ? 1.55 : sc.kind === 'lily' ? 0.72 : sc.kind === 'mushroom' ? 0.95 : 1.32;
+      sprites.push({ type: 'prop', data: sc, x: sc.x, y: sc.y, scale: scScale });
+    }
     if (giftBox && !giftBox.collected && giftBox.layer === layerIndex) sprites.push({ type: 'prop', data: giftBox, x: giftBox.x, y: giftBox.y, scale: 0.88 });
     if (portal && portal.layer === layerIndex) sprites.push({ type: 'prop', data: portal, x: portal.x, y: portal.y, scale: 1.35 });
     for (const c of L.cupcakes) if (!c.collected) sprites.push({ type: 'prop', data: c, x: c.x, y: c.y, scale: 0.72 });
@@ -3306,12 +3844,20 @@
       if (!w.tamed) sprites.push({ type: 'animal', data: w, x: w.x, y: w.y, scale: w.species === 'dragon' ? 0.92 : 0.84 });
     }
     for (const pet of pets) {
-      if (pet.layer === layerIndex) sprites.push({ type: 'animal', data: pet, x: pet.x, y: pet.y, scale: pet.species === 'dragon' ? 0.92 : 0.82 });
+      if (pet.layer === layerIndex) sprites.push({ type: 'animal', data: pet, x: pet.x, y: pet.y, scale: pet.species === 'dragon' ? 0.92 : 0.84 });
     }
     for (const e of enemies) {
       if (e.layer !== layerIndex) continue;
       if (!e.cheered || e.cheerFloat < 0.72) {
-        const sc = e.isBoss ? 1.6 : e.kind === 'sprout' ? 0.72 : e.kind === 'llama' ? 1.05 : e.kind === 'bee' ? 0.84 : 0.96;
+        const sc = e.isBoss ? 1.65
+          : e.kind === 'sprout' ? 0.72
+          : e.kind === 'dino_bot' ? 1.08
+          : e.kind === 'golem' ? 1.06
+          : e.kind === 'knight_bot' ? 1.05
+          : e.kind === 'astro_squid' ? 1.04
+          : e.kind === 'octo_ufo' ? 0.98
+          : e.kind === 'wasp_bot' ? 0.92
+          : 0.96;
         sprites.push({ type: e.isCritter ? 'critter' : 'enemy', data: e, x: e.x, y: e.y, scale: sc });
       }
     }
@@ -3325,11 +3871,25 @@
 
     const invDet = 1.0 / (planeX * dirY - dirX * planeY);
 
+    // Helper: compute foreground hill-crest clip Y at a ray for depth transformY
+    function getRayHillClipY(rIdx, distLimit) {
+      const spList = raySpans[rIdx];
+      if (!spList) return H;
+      let clipY = H;
+      for (let k = 0; k < spList.length; k++) {
+        const sp = spList[k];
+        if (sp.dNear >= distLimit - 0.1) break;
+        if (sp.yNear < clipY) clipY = sp.yNear;
+        if (sp.dFar < distLimit - 0.1 && sp.yFar < clipY) clipY = sp.yFar;
+      }
+      return clipY;
+    }
+
     // Prepare projected sprites and partition into Behind-Waterfall (Pass A) vs Front-of-Waterfall (Pass C)!
     const behindWfSprites = [];
     const frontWfSprites = [];
     for (const s of sprites) {
-      const minDist = (s.type === 'animal' && s.data.tamed) ? 0.62 : 0.25;
+      const minDist = (s.type === 'animal' && s.data.tamed) ? 0.65 : 0.25;
       if (s.dist < minDist) continue;
       const sx = s.x - player.x;
       const sy = s.y - player.y;
@@ -3363,46 +3923,67 @@
       const centerRay = Math.max(visLeft, Math.min(visRight, Math.floor(screenX / STRIP_W)));
       const behindWf = Boolean(waterfallHits[centerRay] && transformY > waterfallHits[centerRay].perpDist);
       const occluded = visLeft > startRay || visRight < endRay;
-      const item = { s, screenX, spriteSize, transformY, visLeft, visRight, occluded };
+
+      // Ground feet cleanly to the exact 2.5D rendered cell floor (zero sinking on tall trees, Boss, or bridge/hill rims!)
+      const cellH = getCellHeight(Math.floor(s.x), Math.floor(s.y));
+      const sGroundH = s.type === 'prop' ? cellH : Math.max(getTerrainHeight(s.x, s.y), cellH - 0.04);
+      const yFloor = projectY(sGroundH, transformY);
+      const midScreenY = projectY(sGroundH + 0.48, transformY);
+      const hillClipY = s.type === 'text' ? H : Math.max(
+        getRayHillClipY(centerRay, transformY),
+        Math.min(getRayHillClipY(visLeft, transformY), getRayHillClipY(visRight, transformY))
+      );
+      if (s.type !== 'text' && yFloor - spriteSize * 1.15 > hillClipY) continue;
+
+      const item = { s, screenX, yFloor, midScreenY, spriteSize, transformY, visLeft, visRight, occluded, hillClipY };
       if (behindWf) behindWfSprites.push(item);
       else frontWfSprites.push(item);
     }
 
     function drawProjectedSprite(item) {
-      const { s, screenX, spriteSize, transformY, visLeft, visRight, occluded } = item;
+      const { s, screenX, yFloor, midScreenY, spriteSize, transformY, visLeft, visRight, occluded, hillClipY } = item;
       const perpDist = transformY;
       const dropLift = (s.type === 'prop' && s.data.z) ? (s.data.z * WALL_SCALE * 0.25) / perpDist : 0;
-      const isFloorPickup = s.type === 'prop' && (s.data.kind === 'cupcake' || s.data.kind === 'hp_cell' || s.data.kind === 'pack_up' || s.data.kind === 'pet_upgrade' || s.data.isDrop);
-      const screenY = horizonY + (isFloorPickup ? spriteSize * 0.18 : 0) - dropLift;
 
       ctx.save();
-      // Only clip horizontally when actually partially hidden behind a wall — keeps wide 3D prop labels 100% unchopped!
-      if (occluded) {
+      const needsHillClip = hillClipY < H - 1 && (yFloor + 6 > hillClipY);
+      if (occluded || needsHillClip) {
+        const cx0 = occluded ? visLeft * STRIP_W : 0;
+        const cw0 = occluded ? (visRight - visLeft + 1) * STRIP_W : W;
+        const ch0 = needsHillClip ? Math.max(0, hillClipY + 2) : H;
         ctx.beginPath();
-        ctx.rect(visLeft * STRIP_W, 0, (visRight - visLeft + 1) * STRIP_W, H);
+        ctx.rect(cx0, 0, cw0, ch0);
         ctx.clip();
       }
 
       if (s.type === 'animal') {
-        window.CartoonArt.drawAnimalCompanion(ctx, screenX, screenY + spriteSize * 0.14, spriteSize, s.data, time);
+        window.CartoonArt.drawAnimalCompanion(ctx, screenX, yFloor - spriteSize * 0.37, spriteSize, s.data, time);
       } else if (s.type === 'critter') {
-        window.CartoonArt.drawBlockyCritter(ctx, screenX, screenY + spriteSize * 0.1, spriteSize, s.data, time);
+        window.CartoonArt.drawBlockyCritter(ctx, screenX, yFloor - spriteSize * 0.41, spriteSize, s.data, time);
       } else if (s.type === 'enemy') {
-        window.CartoonArt.drawCartoonEnemy(ctx, screenX, screenY + spriteSize * 0.08, spriteSize, s.data, time);
+        window.CartoonArt.drawCartoonEnemy(ctx, screenX, yFloor - spriteSize * 0.41, spriteSize, s.data, time);
       } else if (s.type === 'prop') {
-        window.CartoonArt.drawCartoonProp(ctx, screenX, screenY + spriteSize * 0.08, spriteSize, s.data, time);
+        const pk = s.data.kind;
+        const isPondLily = pk === 'lily';
+        const isFloatingPickup = s.data.isDrop || pk === 'cupcake' || pk === 'hp_cell' || pk === 'shield' || pk === 'turbo' || pk === 'freeze' || pk === 'mega_star' || pk === 'pack_up' || pk === 'pet_upgrade' || pk === 'gift' || pk === 'secret_duck';
+        const propDrawY = isPondLily
+          ? (yFloor - spriteSize * 0.23)
+          : isFloatingPickup
+            ? (yFloor - spriteSize * 0.46 - dropLift)
+            : (yFloor - spriteSize * 0.39);
+        window.CartoonArt.drawCartoonProp(ctx, screenX, propDrawY, spriteSize, s.data, time);
       } else if (s.type === 'shockwave') {
-        window.CartoonArt.drawShockwave(ctx, screenX, horizonY, spriteSize, s.data);
+        window.CartoonArt.drawShockwave(ctx, screenX, midScreenY, spriteSize, s.data);
       } else if (s.type === 'proj') {
         const projZOff = (s.data.z || 0) * (WALL_SCALE * 0.32) / perpDist;
-        window.CartoonArt.drawProjectile(ctx, screenX, horizonY - projZOff, spriteSize, s.data, time);
+        window.CartoonArt.drawProjectile(ctx, screenX, midScreenY - projZOff, spriteSize, s.data, time);
       } else if (s.type === 'particle') {
         const pt = s.data;
         ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
         ctx.fillStyle = pt.color;
         ctx.strokeStyle = '#020617'; ctx.lineWidth = 2;
         const pr = Math.max(2.5, (pt.size / perpDist) * 1.1);
-        const py = horizonY - (pt.z * WALL_SCALE * 0.3) / perpDist;
+        const py = midScreenY - (pt.z * WALL_SCALE * 0.3) / perpDist;
         ctx.beginPath(); ctx.arc(screenX, py, pr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       } else if (s.type === 'text') {
         const ft = s.data;
@@ -3412,7 +3993,7 @@
         ctx.textAlign = 'center';
         ctx.lineWidth = 4;
         ctx.strokeStyle = '#020617';
-        const ty = horizonY - (44 + ft.zOffset) / Math.max(0.85, perpDist * 0.65);
+        const ty = midScreenY - (44 + ft.zOffset) / Math.max(0.85, perpDist * 0.65);
         ctx.strokeText(ft.text, screenX, ty);
         ctx.fillStyle = ft.color;
         ctx.fillText(ft.text, screenX, ty);
@@ -3434,8 +4015,16 @@
       for (let i = 0; i < NUM_RAYS; i++) {
         const wf = waterfallHits[i];
         if (!wf || wf.perpDist >= zBuffer[i]) continue;
-        const xPos = i * STRIP_W;
-        const wSpan = STRIP_W + 0.7;
+        const wfClipY = getRayHillClipY(i, wf.perpDist);
+        if (wf.drawStart >= wfClipY) continue;
+        const xPos = Math.floor(i * STRIP_W);
+        const wSpan = Math.ceil(STRIP_W + 0.85);
+        ctx.save();
+        if (wfClipY < wf.yBot) {
+          ctx.beginPath();
+          ctx.rect(xPos, 0, wSpan, wfClipY + 1);
+          ctx.clip();
+        }
         const h1 = wf.wallH * (slice1H / TEX_SIZE);
         ctx.globalAlpha = 0.66;
         if (slice1H > 0) {
@@ -3444,12 +4033,12 @@
         if (slice2H > 0) {
           ctx.drawImage(wfTex, wf.texX, 0, 1, slice2H, xPos, wf.drawStart + h1, wSpan, wf.wallH - h1 + 0.5);
         }
-        // Bright sparkling cartoon foam caps at waterfall top & splash pool base
-        ctx.globalAlpha = 0.85;
+        ctx.globalAlpha = 0.86;
         ctx.fillStyle = '#e0f2fe';
         const foamH = Math.max(3, wf.wallH * 0.055);
         ctx.fillRect(xPos, wf.drawStart, wSpan, foamH);
         ctx.fillRect(xPos, wf.drawStart + wf.wallH - foamH * 1.15, wSpan, foamH * 1.15);
+        ctx.restore();
       }
       ctx.restore();
     }
@@ -3458,15 +4047,17 @@
     for (const item of frontWfSprites) drawProjectedSprite(item);
 
     // Draw 3D Electric Lightning Beams (Shock-Railgun & Mega-Nova Tethers!)
-    renderBeams(horizonY, dirX, dirY, planeX, planeY, invDet, zBuffer);
+    renderBeams(horizonY, eyeH, dirX, dirY, planeX, planeY, invDet, zBuffer);
 
-    // Dynamic Action Atmosphere
+    // Dynamic World Atmosphere (Floating Valley Pollen / Volcano Embers / Starlight Sparks!)
     for (let i = 0; i < 12; i++) {
       const ax = ((i * 173 + time * (26 + (i % 3) * 12) - player.angle * 180) % W + W) % W;
       const ay = ((H - ((time * (22 + (i % 4) * 9) + i * 71) % H)) + H) % H;
-      ctx.fillStyle = stageIndex === 1
-        ? (i % 2 === 0 ? 'rgba(249,115,22,0.8)' : 'rgba(250,204,21,0.8)')
-        : (i % 2 === 0 ? 'rgba(56,189,248,0.75)' : 'rgba(250,204,21,0.75)');
+      ctx.fillStyle = stageIndex === 0
+        ? (i % 2 === 0 ? 'rgba(254,240,138,0.75)' : 'rgba(134,239,172,0.72)')
+        : stageIndex === 1
+          ? (i % 2 === 0 ? 'rgba(249,115,22,0.82)' : 'rgba(250,204,21,0.82)')
+          : (i % 2 === 0 ? 'rgba(56,189,248,0.75)' : 'rgba(232,121,249,0.75)');
       ctx.beginPath(); ctx.arc(ax, ay, 2.5 + (i % 3), 0, Math.PI * 2); ctx.fill();
     }
 
@@ -3506,7 +4097,6 @@
       ctx.restore();
     }
 
-    // Icy Freeze Blast Frost Flash!
     if (player.freezeFlash > 0) {
       ctx.strokeStyle = `rgba(103, 232, 249, ${player.freezeFlash * 0.8})`;
       ctx.lineWidth = 26;
@@ -3515,7 +4105,6 @@
       ctx.fillRect(0, 0, W, H);
     }
 
-    // Spectacular Multi-Frame Warp Vortex Transition Overlay!
     if (player.warpFlash > 0) {
       renderWarpVortex();
     }
@@ -3529,7 +4118,7 @@
     renderMinimap();
   }
 
-  // HUGE, Kid-Readable Square-Cell Minimap Radar (220x180, Zero Color Collisions, Big FOV Cone!)
+  // HUGE, Kid-Readable Sculpted Biome & Elevation Minimap Radar (Shows Hills, Ponds, Bridges, Magma & Guarding Pets!)
   function renderMinimap() {
     if (!layersState.length || minimapFrame.classList.contains('hidden')) return;
     const L = curLayer();
@@ -3547,16 +4136,49 @@
     miniCtx.fillStyle = '#020617';
     miniCtx.fillRect(0, 0, cw, ch);
 
-    // Draw crisp square map tiles with zero color collision
+    // Draw sculpted organic world tiles shaded by Biome & Hill Elevation!
     const wfPulse = Math.sin(time * 8) > 0 ? '#22d3ee' : '#67e8f9';
+    const lavaPulse = Math.sin(time * 6) > 0 ? '#f97316' : '#fb923c';
     for (let y = 0; y < rows; y++) {
       for (let x = 0; x < cols; x++) {
         const tile = m[y][x];
-        if (tile === 0) miniCtx.fillStyle = layerIndex === 1 ? '#1e3a8a' : '#1e293b';
-        else if (tile === 16) miniCtx.fillStyle = wfPulse; // Shimmering aqua Waterfall Curtain clue!
-        else if (tile >= 13 && tile <= 15) miniCtx.fillStyle = '#818cf8'; // Indigo Floor-2 railing
-        else miniCtx.fillStyle = '#64748b';
-        miniCtx.fillRect(offX + x * cell, offY + y * cell, cell - 0.5, cell - 0.5);
+        if (tile === 0) {
+          const b = getCellBiome(x, y);
+          const h = getCellHeight(x, y);
+          if (b === 'w') {
+            miniCtx.fillStyle = '#0ea5e9'; // Sparkling Pond / Lagoon!
+          } else if (b === 'l') {
+            miniCtx.fillStyle = lavaPulse; // Glowing Magma River!
+          } else if (b === 'b') {
+            miniCtx.fillStyle = stageIndex === 2 ? '#6366f1' : '#d97706'; // Bridges!
+          } else if (b === 'c') {
+            miniCtx.fillStyle = '#0d9488'; // Secret Grotto!
+          } else if (stageIndex === 0) {
+            miniCtx.fillStyle = h >= 0.44 ? '#4ade80' : (h >= 0.20 ? '#22c55e' : '#166534');
+          } else if (stageIndex === 1) {
+            miniCtx.fillStyle = h >= 0.36 ? '#78716c' : (h >= 0.16 ? '#57534e' : '#3f3f46');
+          } else {
+            miniCtx.fillStyle = h >= 0.34 ? '#6366f1' : (h >= 0.16 ? '#4338ca' : '#1e1b4b');
+          }
+          miniCtx.fillRect(offX + x * cell, offY + y * cell, cell + 0.2, cell + 0.2);
+        } else if (tile === 16) {
+          miniCtx.fillStyle = wfPulse; // Shimmering aqua Waterfall Curtain!
+          miniCtx.fillRect(offX + x * cell, offY + y * cell, cell + 0.2, cell + 0.2);
+        } else if (tile >= 13 && tile <= 15) {
+          miniCtx.fillStyle = '#818cf8'; // Indigo Floor-2 railing
+          miniCtx.fillRect(offX + x * cell, offY + y * cell, cell - 0.3, cell - 0.3);
+        } else {
+          // Only outline cliff walls touching walkable space so organic non-rectangular shapes POP cleanly!
+          const touchesWalk =
+            (x > 0 && (m[y][x - 1] === 0 || m[y][x - 1] === 16)) ||
+            (x < cols - 1 && (m[y][x + 1] === 0 || m[y][x + 1] === 16)) ||
+            (y > 0 && (m[y - 1][x] === 0 || m[y - 1][x] === 16)) ||
+            (y < rows - 1 && (m[y + 1][x] === 0 || m[y + 1][x] === 16));
+          if (touchesWalk) {
+            miniCtx.fillStyle = stageIndex === 0 ? '#475569' : (stageIndex === 1 ? '#57534e' : '#4c1d95');
+            miniCtx.fillRect(offX + x * cell, offY + y * cell, cell - 0.3, cell - 0.3);
+          }
+        }
       }
     }
 
@@ -3659,7 +4281,7 @@
       miniCtx.beginPath(); miniCtx.arc(px0, py0, pr, 0, Math.PI * 2); miniCtx.fill(); miniCtx.stroke();
     }
 
-    // Glowing Animated Dashed Walkthrough Guide Line from Player -> Next Bot / Sky Lift / Exit Portal!
+    // Glowing Animated Dashed Walkthrough Guide Line from Player -> Next Monster / Sky Lift / Exit Portal!
     const px = mx(player.x);
     const py = my(player.y);
     if (guideTarget) {
@@ -3679,7 +4301,7 @@
       miniCtx.restore();
     }
 
-    // Monsters: Red Circles (Bots), Pulsing Purple Ring (Boss), Cyan Ring if Frozen!
+    // Monsters: Red Circles, Pulsing Purple Ring (Boss), Cyan Ring if Frozen!
     for (const e of enemies) {
       if (e.cheered || e.layer !== layerIndex) continue;
       const ex = mx(e.x);
@@ -3705,12 +4327,19 @@
       miniCtx.restore();
     }
 
-    // Adopted Pet Pack Companions (Crisp Mint-Green Ally Dots with Pink Outline following you!)
+    // Heroic Adopted Pet Pack Companions (Cyan Shield Ring when Guarding in Front!)
     for (const pet of pets) {
       if (pet.layer !== layerIndex) continue;
+      const petX = mx(pet.x);
+      const petY = my(pet.y);
+      if (pet.aiState === 'guard' || (pet.shieldFlash || 0) > 0) {
+        miniCtx.strokeStyle = (pet.shieldFlash || 0) > 0 ? '#facc15' : '#38bdf8';
+        miniCtx.lineWidth = 2.0;
+        miniCtx.beginPath(); miniCtx.arc(petX, petY, 5.6, 0, Math.PI * 2); miniCtx.stroke();
+      }
       miniCtx.fillStyle = '#4ade80';
-      miniCtx.strokeStyle = '#f472b6'; miniCtx.lineWidth = 1.8;
-      miniCtx.beginPath(); miniCtx.arc(mx(pet.x), my(pet.y), 3.4, 0, Math.PI * 2); miniCtx.fill(); miniCtx.stroke();
+      miniCtx.strokeStyle = '#ffffff'; miniCtx.lineWidth = 1.5;
+      miniCtx.beginPath(); miniCtx.arc(petX, petY, 3.4, 0, Math.PI * 2); miniCtx.fill(); miniCtx.stroke();
     }
 
     // Big Bold Player Arrow + Bright 100° FOV Vision Cone!

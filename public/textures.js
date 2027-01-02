@@ -11,70 +11,77 @@ function makeCanvas(w = TEX_SIZE, h = TEX_SIZE) {
 function buildWallTextures() {
   const textures = {};
 
-  // 1: Neon Cyber Arena Steel Wall (cobalt tech plates + cyan energy conduit + hazard trim)
+  // 1: Emerald Valley Cliff Rock Wall (layered warm canyon stone + thick hanging green grass & vines!)
   {
     const c = makeCanvas();
     const ctx = c.getContext('2d');
     const grad = ctx.createLinearGradient(0, 0, 0, 256);
-    grad.addColorStop(0, '#1e3a8a');
-    grad.addColorStop(1, '#1d4ed8');
+    grad.addColorStop(0, '#92400e');
+    grad.addColorStop(0.55, '#78350f');
+    grad.addColorStop(1, '#57534e');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 256, 256);
 
-    // Beveled armor panels
-    ctx.fillStyle = '#2563eb';
+    // Sculpted cartoon canyon boulders
     ctx.strokeStyle = '#020617'; ctx.lineWidth = 5;
-    ctx.beginPath(); ctx.roundRect(10, 44, 112, 168, 12); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.roundRect(134, 44, 112, 168, 12); ctx.fill(); ctx.stroke();
-
-    // Glowing cyan energy core strip across middle
-    ctx.fillStyle = '#38bdf8';
-    ctx.fillRect(0, 112, 256, 30);
-    ctx.fillStyle = '#e0f2fe';
-    ctx.fillRect(0, 121, 256, 10);
-    ctx.strokeStyle = '#020617'; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.moveTo(0, 112); ctx.lineTo(256, 112); ctx.moveTo(0, 142); ctx.lineTo(256, 142); ctx.stroke();
-
-    // Caution hazard stripes along bottom base!
-    ctx.fillStyle = '#facc15';
-    ctx.fillRect(0, 224, 256, 32);
-    ctx.fillStyle = '#020617';
-    for (let x = -32; x < 288; x += 48) {
-      ctx.beginPath();
-      ctx.moveTo(x, 256); ctx.lineTo(x + 22, 256); ctx.lineTo(x + 38, 224); ctx.lineTo(x + 16, 224);
-      ctx.closePath(); ctx.fill();
+    for (let r = 0; r < 4; r++) {
+      const y = 44 + r * 54;
+      const off = (r % 2) * 56;
+      for (let col = -1; col < 3; col++) {
+        ctx.fillStyle = (r + col) % 2 === 0 ? '#a16207' : '#854d0e';
+        ctx.beginPath(); ctx.roundRect(col * 116 + off + 4, y, 108, 46, 14); ctx.fill(); ctx.stroke();
+      }
     }
-    // Top electric trim
-    ctx.fillStyle = '#0ea5e9';
-    ctx.fillRect(0, 0, 256, 24);
+    // Lush hanging green meadow turf + scalloped grass cap along the cliff rim!
+    ctx.fillStyle = '#16a34a';
+    ctx.fillRect(0, 0, 256, 42);
+    ctx.fillStyle = '#4ade80';
+    ctx.fillRect(0, 0, 256, 20);
+    ctx.fillStyle = '#22c55e';
+    ctx.beginPath();
+    ctx.moveTo(0, 34);
+    for (let x = 0; x <= 256; x += 32) {
+      ctx.quadraticCurveTo(x + 16, 62 + ((x / 32) % 2) * 14, x + 32, 34);
+    }
+    ctx.lineTo(256, 0); ctx.lineTo(0, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    // Cheerful tiny yellow/pink cliffside wildflowers
+    const flCols = ['#fde047', '#f472b6', '#38bdf8'];
+    for (let i = 0; i < 6; i++) {
+      ctx.fillStyle = flCols[i % 3];
+      ctx.beginPath(); ctx.arc(24 + i * 42, 24 + (i % 2) * 8, 5.5, 0, Math.PI * 2); ctx.fill();
+    }
     textures[1] = c;
   }
 
-  // 2: Turbo Arcade Tech Pillar (dark slate + orange/gold lightning badge)
+  // 2: Mossy Canyon Totem Pillar (carved stone + glowing aqua water-rune + green moss cap!)
   {
     const c = makeCanvas();
     const ctx = c.getContext('2d');
     const grad = ctx.createLinearGradient(0, 0, 0, 256);
-    grad.addColorStop(0, '#334155');
-    grad.addColorStop(1, '#0f172a');
+    grad.addColorStop(0, '#64748b');
+    grad.addColorStop(1, '#334155');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 256, 256);
 
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.2)';
-    for (let x = -256; x < 512; x += 64) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0); ctx.lineTo(x + 24, 0); ctx.lineTo(x + 148, 256); ctx.lineTo(x + 124, 256);
-      ctx.closePath(); ctx.fill();
-    }
-    // Glowing power medallion
-    ctx.fillStyle = '#f97316';
-    ctx.strokeStyle = '#020617'; ctx.lineWidth = 7;
-    ctx.beginPath(); ctx.arc(128, 128, 56, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#fde047';
+    ctx.strokeStyle = '#020617'; ctx.lineWidth = 6;
+    ctx.fillStyle = '#475569';
+    ctx.beginPath(); ctx.roundRect(14, 38, 228, 204, 16); ctx.fill(); ctx.stroke();
+
+    // Glowing turquoise canyon rune medallion
+    ctx.fillStyle = '#0ea5e9';
+    ctx.beginPath(); ctx.arc(128, 134, 54, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#67e8f9';
     ctx.beginPath();
-    ctx.moveTo(138, 84); ctx.lineTo(100, 134); ctx.lineTo(126, 134);
-    ctx.lineTo(116, 174); ctx.lineTo(156, 122); ctx.lineTo(130, 122);
+    ctx.moveTo(128, 92); ctx.lineTo(164, 134); ctx.lineTo(128, 176); ctx.lineTo(92, 134);
     ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    // Lush mossy crown on top
+    ctx.fillStyle = '#22c55e';
+    ctx.fillRect(0, 0, 256, 36);
+    ctx.fillStyle = '#4ade80';
+    ctx.fillRect(0, 0, 256, 16);
+    ctx.beginPath(); ctx.moveTo(0, 36); ctx.lineTo(256, 36); ctx.stroke();
     textures[2] = c;
   }
 
@@ -275,20 +282,23 @@ function buildWallTextures() {
   return textures;
 }
 
-// Badass Comic-Action Armored Bots & Mecha Boss (ZERO cuddly blushing balloons!)
+// 6 Unique Characterful Cartoon Monsters + Towering Overlord Boss (ZERO generic blobs!)
 function drawCartoonEnemy(ctx, x, y, size, enemy, time) {
   ctx.save();
 
   const koProg = enemy.cheered ? Math.min(1, enemy.cheerFloat * 1.4) : 0;
   const leapLift = (!enemy.cheered && enemy.leapAir > 0) ? -Math.sin(enemy.leapAir * Math.PI) * size * 0.28 : 0;
-  ctx.translate(x, y + leapLift + (enemy.cheered ? koProg * size * 0.24 : 0));
+  const isFlyer = enemy.kind === 'octo_ufo' || enemy.kind === 'wasp_bot' || enemy.kind === 'sprout';
+  const hoverLift = isFlyer ? -size * (0.14 + Math.sin(time * 7 + enemy.bobOffset) * 0.07) : 0;
+  ctx.translate(x, y + leapLift + hoverLift + (enemy.cheered ? koProg * size * 0.24 : 0));
 
-  const bounce = Math.sin(time * 9 + enemy.bobOffset) * 0.06;
+  const walkCycle = time * 8.5 + enemy.bobOffset;
+  const bounce = Math.sin(walkCycle) * 0.05;
   let scaleX = 1 + bounce;
   let scaleY = 1 - bounce;
   if (enemy.hitFlash > 0) {
-    scaleX *= 1.24;
-    scaleY *= 0.78;
+    scaleX *= 1.22;
+    scaleY *= 0.8;
   }
   if (enemy.cheered) {
     ctx.globalAlpha = Math.max(0, 1 - koProg);
@@ -302,137 +312,429 @@ function drawCartoonEnemy(ctx, x, y, size, enemy, time) {
 
   const r = size * 0.38;
   const lowHp = !enemy.cheered && enemy.hp <= enemy.maxHp * 0.5;
+  const charging = !enemy.cheered && enemy.chargeTimer > 0;
+  const stepL = Math.sin(walkCycle) * r * 0.14;
+  const stepR = -stepL;
 
   // Ground shadow
   if (!enemy.cheered) {
     ctx.fillStyle = 'rgba(2, 6, 23, 0.34)';
-    ctx.beginPath(); ctx.ellipse(0, r * 1.06, r * 0.9, r * 0.22, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(0, r * (isFlyer ? 1.38 : 1.08), r * 0.92, r * 0.22, 0, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   const bodyColor = enemy.hitFlash > 0 ? '#ffffff' : (enemy.color || '#38bdf8');
   ctx.strokeStyle = '#020617';
-  ctx.lineWidth = Math.max(2.5, size * 0.044);
+  ctx.lineWidth = Math.max(2.5, size * 0.042);
   ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
 
-  if (enemy.kind === 'trooper' || enemy.kind === 'sprout') {
-    // Armored Cyber-Slime Trooper with glowing visor & poppable horned battle helmet!
-    ctx.fillStyle = '#334155';
-    ctx.beginPath(); ctx.roundRect(-r * 0.62, r * 0.68, r * 0.42, r * 0.32, r * 0.1); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.roundRect(r * 0.2, r * 0.68, r * 0.42, r * 0.32, r * 0.1); ctx.fill(); ctx.stroke();
+  let glintY = -r * 0.2;
+
+  if (enemy.kind === 'dino_bot') {
+    // 🦖 CYBER-REX MECH — Armored T-Rex silhouette with snapping jaw, back spikes, wagging tail & stomping claws!
+    const wag = Math.sin(time * 9 + enemy.bobOffset) * r * 0.18;
+    // Wagging spiked dino tail behind body
     ctx.fillStyle = bodyColor;
-    ctx.beginPath(); ctx.roundRect(-r * 0.85, -r * 0.78, r * 1.7, r * 1.54, r * 0.42); ctx.fill(); ctx.stroke();
-    // Chest armor plate
+    ctx.beginPath();
+    ctx.moveTo(r * 0.45, r * 0.35);
+    ctx.quadraticCurveTo(r * 1.25, r * 0.45 + wag, r * 1.48, -r * 0.05 + wag);
+    ctx.lineTo(r * 0.72, r * 0.08);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    // Muscular stomping dino legs & claws
     ctx.fillStyle = '#1e293b';
-    ctx.beginPath(); ctx.roundRect(-r * 0.58, r * 0.18, r * 1.16, r * 0.45, r * 0.14); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(-r * 0.62, r * 0.48 + stepL, r * 0.42, r * 0.56, r * 0.14); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(r * 0.18, r * 0.48 + stepR, r * 0.42, r * 0.56, r * 0.14); ctx.fill(); ctx.stroke();
+    // Metal dino toe claws
     ctx.fillStyle = '#facc15';
-    ctx.beginPath(); ctx.arc(0, r * 0.4, r * 0.14, 0, Math.PI * 2); ctx.fill();
-    // Poppable horned battle helmet!
-    if (!enemy.hatPopped) {
-      ctx.fillStyle = '#0f172a';
-      ctx.beginPath(); ctx.arc(0, -r * 0.55, r * 0.86, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#f97316';
-      ctx.beginPath(); ctx.moveTo(-r * 0.65, -r * 0.88); ctx.lineTo(-r * 0.96, -r * 1.38); ctx.lineTo(-r * 0.32, -r * 1.05); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(r * 0.65, -r * 0.88); ctx.lineTo(r * 0.96, -r * 1.38); ctx.lineTo(r * 0.32, -r * 1.05); ctx.closePath(); ctx.fill(); ctx.stroke();
-    }
-  } else if (enemy.kind === 'zapper') {
-    // High-Voltage Zapper Mech-Bot with shoulder coils & poppable Tesla antenna!
-    ctx.fillStyle = '#1e293b';
-    ctx.beginPath(); ctx.roundRect(-r * 1.12, -r * 0.32, r * 0.32, r * 0.72, r * 0.12); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.roundRect(r * 0.8, -r * 0.32, r * 0.32, r * 0.72, r * 0.12); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = bodyColor;
-    ctx.beginPath(); ctx.roundRect(-r * 0.88, -r * 0.85, r * 1.76, r * 1.65, r * 0.28); ctx.fill(); ctx.stroke();
-    if (!enemy.hatPopped) {
-      ctx.beginPath(); ctx.moveTo(0, -r * 0.85); ctx.lineTo(0, -r * 1.38); ctx.stroke();
-      ctx.fillStyle = '#38bdf8';
-      ctx.beginPath(); ctx.arc(0, -r * 1.42, r * 0.22, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    }
-    ctx.fillStyle = '#475569';
-    ctx.beginPath(); ctx.roundRect(-r * 0.64, r * 0.78, r * 0.44, r * 0.26, r * 0.08); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.roundRect(r * 0.2, r * 0.78, r * 0.44, r * 0.26, r * 0.08); ctx.fill(); ctx.stroke();
-  } else if (enemy.kind === 'shark') {
-    // Armored Cyber-Shark Striker with fierce toothy grill & poppable dorsal fin!
-    if (!enemy.hatPopped) {
-      ctx.fillStyle = '#0284c7';
-      ctx.beginPath(); ctx.moveTo(-r * 0.24, -r * 0.88); ctx.lineTo(r * 0.18, -r * 1.54); ctx.lineTo(r * 0.42, -r * 0.86); ctx.closePath(); ctx.fill(); ctx.stroke();
-    }
-    ctx.fillStyle = bodyColor;
-    ctx.beginPath(); ctx.ellipse(0, 0, r * 0.92, r * 0.98, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#e2e8f0';
-    ctx.beginPath(); ctx.ellipse(0, r * 0.34, r * 0.62, r * 0.48, 0, 0, Math.PI * 2); ctx.fill();
-    // Fierce toothy grin
-    ctx.fillStyle = '#020617';
-    ctx.beginPath(); ctx.roundRect(-r * 0.46, r * 0.2, r * 0.92, r * 0.3, r * 0.1); ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    for (let tx = -0.34; tx <= 0.34; tx += 0.22) {
-      ctx.beginPath(); ctx.moveTo(tx * r - r * 0.08, r * 0.2); ctx.lineTo(tx * r, r * 0.38); ctx.lineTo(tx * r + r * 0.08, r * 0.2); ctx.closePath(); ctx.fill();
-    }
-  } else if (enemy.kind === 'cannonbot') {
-    // Heavy Armored Boom-Turret Mech with poppable dome cap!
-    ctx.fillStyle = '#1e293b';
-    ctx.beginPath(); ctx.roundRect(-r * 0.95, r * 0.18, r * 1.9, r * 0.78, r * 0.18); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = bodyColor;
-    ctx.beginPath(); ctx.roundRect(-r * 0.78, -r * 0.75, r * 1.56, r * 1.05, r * 0.3); ctx.fill(); ctx.stroke();
-    // Shoulder rocket pod
-    ctx.fillStyle = '#facc15';
-    ctx.beginPath(); ctx.arc(r * 0.85, -r * 0.42, r * 0.26, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    if (!enemy.hatPopped) {
-      ctx.fillStyle = '#ef4444';
-      ctx.beginPath(); ctx.arc(0, -r * 0.75, r * 0.56, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#fde047';
-      ctx.beginPath(); ctx.arc(0, -r * 1.28, r * 0.16, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    }
-  } else if (enemy.kind === 'boss') {
-    // OVERLORD MEGA-BOT — Massive 3-Phase Comic Mecha Boss!
-    // Twin shoulder missile pods
-    ctx.fillStyle = '#ef4444';
-    ctx.beginPath(); ctx.roundRect(-r * 1.32, -r * 0.78, r * 0.48, r * 0.72, r * 0.14); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.roundRect(r * 0.84, -r * 0.78, r * 0.48, r * 0.72, r * 0.14); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#facc15';
-    [-1.08, 1.08].forEach((ox) => {
-      ctx.beginPath(); ctx.arc(ox * r, -r * 0.54, r * 0.14, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(ox * r, -r * 0.26, r * 0.14, 0, Math.PI * 2); ctx.fill();
+    [-0.55, -0.34, 0.25, 0.46].forEach((tx, ti) => {
+      const sy = ti < 2 ? stepL : stepR;
+      ctx.beginPath();
+      ctx.moveTo(tx * r - r * 0.06, r * 0.96 + sy);
+      ctx.lineTo(tx * r, r * 1.12 + sy);
+      ctx.lineTo(tx * r + r * 0.06, r * 0.96 + sy);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
     });
-    // Heavy armored mech chassis
-    ctx.fillStyle = enemy.hitFlash > 0 ? '#ffffff' : (enemy.bossPhase === 3 ? '#dc2626' : '#334155');
-    ctx.beginPath(); ctx.roundRect(-r * 0.94, -r * 0.84, r * 1.88, r * 1.78, r * 0.34); ctx.fill(); ctx.stroke();
-    // Glowing chest reactor core (spins faster in Phase 2/3!)
-    const corePulse = 1 + Math.sin(time * (enemy.bossPhase >= 2 ? 18 : 8)) * 0.14;
-    ctx.fillStyle = enemy.bossPhase === 3 ? '#fde047' : '#38bdf8';
-    ctx.beginPath(); ctx.arc(0, r * 0.42, r * 0.32 * corePulse, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    // Spiked Mecha Crown Crest!
+
+    // Armored T-Rex torso + golden belly plates
+    ctx.fillStyle = bodyColor;
+    ctx.beginPath(); ctx.ellipse(0, r * 0.24, r * 0.72, r * 0.58, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fde047';
+    ctx.beginPath(); ctx.ellipse(0, r * 0.34, r * 0.42, r * 0.36, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    // Stubby cyber-rex blaster arms!
+    ctx.fillStyle = '#334155';
+    ctx.beginPath(); ctx.roundRect(-r * 0.96, r * 0.08, r * 0.38, r * 0.22, r * 0.08); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(r * 0.58, r * 0.08, r * 0.38, r * 0.22, r * 0.08); ctx.fill(); ctx.stroke();
+
+    // Big sculpted Dino Head + Back Crest Spikes (pops off crest on low HP!)
+    if (!enemy.hatPopped) {
+      ctx.fillStyle = '#f97316';
+      for (let sp = -1; sp <= 1; sp++) {
+        ctx.beginPath();
+        ctx.moveTo(sp * r * 0.28 - r * 0.14, -r * 0.92);
+        ctx.lineTo(sp * r * 0.32, -r * 1.38);
+        ctx.lineTo(sp * r * 0.28 + r * 0.14, -r * 0.92);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+      }
+    }
+    const jawOpen = charging ? r * 0.24 : Math.abs(Math.sin(time * 5 + enemy.bobOffset)) * r * 0.1;
+    // Lower jaw
+    ctx.fillStyle = bodyColor;
+    ctx.beginPath(); ctx.roundRect(-r * 0.58, -r * 0.42 + jawOpen, r * 1.16, r * 0.32, r * 0.14); ctx.fill(); ctx.stroke();
+    // Mouth interior + sharp cartoon teeth!
+    ctx.fillStyle = '#7f1d1d';
+    ctx.fillRect(-r * 0.48, -r * 0.48, r * 0.96, r * 0.22 + jawOpen);
+    ctx.fillStyle = '#ffffff';
+    for (let tx = -0.36; tx <= 0.36; tx += 0.24) {
+      ctx.beginPath();
+      ctx.moveTo(tx * r - r * 0.08, -r * 0.48);
+      ctx.lineTo(tx * r, -r * 0.28);
+      ctx.lineTo(tx * r + r * 0.08, -r * 0.48);
+      ctx.closePath(); ctx.fill();
+    }
+    // Upper snout & brow
+    ctx.fillStyle = bodyColor;
+    ctx.beginPath(); ctx.roundRect(-r * 0.7, -r * 0.98, r * 1.4, r * 0.56, r * 0.22); ctx.fill(); ctx.stroke();
+    // Fierce glowing Cyber-Rex eyes!
+    ctx.fillStyle = lowHp ? '#fde047' : '#ef4444';
+    ctx.beginPath(); ctx.ellipse(-r * 0.34, -r * 0.72, r * 0.18, r * 0.13, 0.25, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(r * 0.34, -r * 0.72, r * 0.18, r * 0.13, -0.25, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    glintY = -r * 0.36;
+
+  } else if (enemy.kind === 'octo_ufo') {
+    // 🐙 OCTO-SAUCER — Hovering glass-dome alien UFO with 4 waving mechanical tentacles & blinking rainbow rim!
+    // 4 animated curling tentacles dangling underneath!
+    ctx.strokeStyle = '#020617';
+    for (let t = 0; t < 4; t++) {
+      const tx0 = (-0.66 + t * 0.44) * r;
+      const sway = Math.sin(time * 7.5 + t * 1.4 + enemy.bobOffset) * r * 0.26;
+      ctx.lineWidth = Math.max(5, size * 0.085);
+      ctx.strokeStyle = '#020617';
+      ctx.beginPath();
+      ctx.moveTo(tx0, r * 0.26);
+      ctx.quadraticCurveTo(tx0 + sway, r * 0.74, tx0 - sway * 0.5, r * 1.12);
+      ctx.stroke();
+      ctx.lineWidth = Math.max(3, size * 0.052);
+      ctx.strokeStyle = bodyColor;
+      ctx.stroke();
+      // Glowing tentacle tip bulb
+      ctx.fillStyle = '#fde047';
+      ctx.strokeStyle = '#020617'; ctx.lineWidth = Math.max(2, size * 0.032);
+      ctx.beginPath(); ctx.arc(tx0 - sway * 0.5, r * 1.12, r * 0.13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+
+    ctx.lineWidth = Math.max(2.5, size * 0.042);
+    // Wide Metallic UFO Saucer Ring
+    ctx.fillStyle = '#475569';
+    ctx.beginPath(); ctx.ellipse(0, r * 0.12, r * 1.28, r * 0.38, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#94a3b8';
+    ctx.beginPath(); ctx.ellipse(0, r * 0.02, r * 1.12, r * 0.26, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // Blinking rainbow saucer rim lights!
+    const rimCols = ['#f43f5e', '#facc15', '#4ade80', '#38bdf8', '#a855f7'];
+    for (let k = -2; k <= 2; k++) {
+      ctx.fillStyle = rimCols[(k + 2 + Math.floor(time * 8)) % rimCols.length];
+      ctx.beginPath(); ctx.arc(k * r * 0.44, r * 0.12, r * 0.1, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+
+    // Translucent Glass Dome + Goofy Alien Octo-Pilot inside!
+    ctx.fillStyle = 'rgba(186, 230, 253, 0.52)';
+    ctx.beginPath(); ctx.arc(0, -r * 0.1, r * 0.82, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+    // Little alien pilot head inside dome
+    ctx.fillStyle = bodyColor;
+    ctx.beginPath(); ctx.arc(0, -r * 0.36, r * 0.44, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // Big goofy glowing alien eyes (3 eyes!)
+    [-0.2, 0, 0.2].forEach((ex, ei) => {
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(ex * r, -r * (ei === 1 ? 0.5 : 0.36), r * (ei === 1 ? 0.11 : 0.14), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#020617';
+      ctx.beginPath(); ctx.arc(ex * r, -r * (ei === 1 ? 0.5 : 0.36), r * 0.055, 0, Math.PI * 2); ctx.fill();
+    });
+    // Poppable top antenna!
+    if (!enemy.hatPopped) {
+      ctx.beginPath(); ctx.moveTo(0, -r * 0.92); ctx.lineTo(0, -r * 1.28); ctx.stroke();
+      ctx.fillStyle = '#22d3ee';
+      ctx.beginPath(); ctx.arc(0, -r * 1.32, r * 0.14, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    glintY = r * 0.12;
+
+  } else if (enemy.kind === 'wasp_bot') {
+    // 🐝 TURBO MECHA-WASP — Hovering sleek cyber-hornet with buzzing translucent neon wings & striped stinger!
+    const wingFlap = Math.sin(time * 42 + enemy.bobOffset) * 0.45;
+    // Rapidly buzzing translucent wings
+    ctx.save(); ctx.translate(-r * 0.45, -r * 0.28); ctx.rotate(-0.4 + wingFlap);
+    ctx.fillStyle = 'rgba(103, 232, 249, 0.68)';
+    ctx.beginPath(); ctx.ellipse(-r * 0.68, -r * 0.18, r * 0.72, r * 0.28, -0.25, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.restore();
+    ctx.save(); ctx.translate(r * 0.45, -r * 0.28); ctx.rotate(0.4 - wingFlap);
+    ctx.fillStyle = 'rgba(103, 232, 249, 0.68)';
+    ctx.beginPath(); ctx.ellipse(r * 0.68, -r * 0.18, r * 0.72, r * 0.28, 0.25, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.restore();
+
+    // Pointed Yellow-and-Black Striped Stinger Abdomen
     ctx.fillStyle = '#facc15';
     ctx.beginPath();
-    ctx.moveTo(-r * 0.65, -r * 0.84); ctx.lineTo(-r * 0.72, -r * 1.38); ctx.lineTo(-r * 0.24, -r * 1.06);
-    ctx.lineTo(0, -r * 1.52); ctx.lineTo(r * 0.24, -r * 1.06); ctx.lineTo(r * 0.72, -r * 1.38); ctx.lineTo(r * 0.65, -r * 0.84);
+    ctx.moveTo(-r * 0.42, r * 0.15);
+    ctx.quadraticCurveTo(0, r * 1.25, r * 0.42, r * 0.15);
     ctx.closePath(); ctx.fill(); ctx.stroke();
-  } else {
-    // Sleek Space-Mech Hunter
-    ctx.fillStyle = bodyColor;
-    ctx.beginPath(); ctx.arc(0, 0, r * 0.9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#0f172a';
-    ctx.beginPath(); ctx.roundRect(-r * 0.68, r * 0.32, r * 1.36, r * 0.38, r * 0.14); ctx.fill(); ctx.stroke();
+    ctx.fillRect(-r * 0.34, r * 0.34, r * 0.68, r * 0.16);
+    ctx.fillRect(-r * 0.22, r * 0.64, r * 0.44, r * 0.14);
+    // Sharp metallic stinger tip
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath(); ctx.moveTo(-r * 0.12, r * 0.9); ctx.lineTo(0, r * 1.22); ctx.lineTo(r * 0.12, r * 0.9); ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    // Twin Under-Wing Blaster Pods
+    ctx.fillStyle = '#334155';
+    ctx.beginPath(); ctx.roundRect(-r * 0.95, 0, r * 0.32, r * 0.42, r * 0.1); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(r * 0.63, 0, r * 0.32, r * 0.42, r * 0.1); ctx.fill(); ctx.stroke();
+
+    // Sleek Armored Wasp Thorax & Head
+    ctx.fillStyle = bodyColor;
+    ctx.beginPath(); ctx.ellipse(0, -r * 0.24, r * 0.62, r * 0.56, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // Glowing Red Compound Goggles
+    ctx.fillStyle = lowHp ? '#fde047' : '#ef4444';
+    ctx.beginPath(); ctx.ellipse(-r * 0.28, -r * 0.28, r * 0.22, r * 0.26, -0.25, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(r * 0.28, -r * 0.28, r * 0.22, r * 0.26, 0.25, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // Jagged cyber antennae (pop off on low HP)
     if (!enemy.hatPopped) {
-      ctx.fillStyle = '#22d3ee';
-      ctx.beginPath(); ctx.moveTo(-r * 0.4, -r * 0.82); ctx.lineTo(-r * 0.78, -r * 1.35); ctx.lineTo(-r * 0.1, -r * 0.9); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(r * 0.4, -r * 0.82); ctx.lineTo(r * 0.78, -r * 1.35); ctx.lineTo(r * 0.1, -r * 0.9); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.24, -r * 0.76); ctx.lineTo(-r * 0.48, -r * 1.18); ctx.lineTo(-r * 0.68, -r * 1.08);
+      ctx.moveTo(r * 0.24, -r * 0.76); ctx.lineTo(r * 0.48, -r * 1.18); ctx.lineTo(r * 0.68, -r * 1.08);
+      ctx.stroke();
     }
-  }
+    glintY = -r * 0.16;
 
-  // Glowing Comic Battle Visor / Fierce Eyes!
-  const eyeY = enemy.kind === 'boss' ? -r * 0.26 : -r * 0.18;
-  ctx.fillStyle = '#020617';
-  ctx.beginPath(); ctx.roundRect(-r * 0.66, eyeY - r * 0.22, r * 1.32, r * 0.44, r * 0.18); ctx.fill(); ctx.stroke();
+  } else if (enemy.kind === 'golem') {
+    // 🗿 LAVA CRAB-GOLEM — Wide volcanic rock-crab with 2 giant snapping magma pincers & glowing lava cracks!
+    const snap = Math.abs(Math.sin(time * 7 + enemy.bobOffset)) * 0.38 + (charging ? 0.25 : 0);
+    // Scuttling armored rock legs (2 per side)
+    ctx.fillStyle = '#292524';
+    for (const side of [-1, 1]) {
+      const legBob = side < 0 ? stepL : stepR;
+      ctx.beginPath(); ctx.roundRect(side * r * 0.72 - r * 0.16, r * 0.42 + legBob, r * 0.32, r * 0.6, r * 0.1); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.roundRect(side * r * 1.02 - r * 0.14, r * 0.34 - legBob, r * 0.28, r * 0.56, r * 0.1); ctx.fill(); ctx.stroke();
+    }
 
-  // Visor glow sweeps back and forth (flashes yellow/orange when low HP!)
-  const scanX = Math.sin(time * (lowHp ? 16 : 6) + enemy.bobOffset) * r * 0.24;
-  ctx.fillStyle = lowHp ? '#fde047' : '#f43f5e';
-  if (enemy.kind === 'boss') {
-    ctx.beginPath(); ctx.roundRect(-r * 0.54, eyeY - r * 0.11, r * 1.08, r * 0.22, r * 0.1); ctx.fill();
+    // Giant Snapping Magma Pincer Claws (Left & Right!)
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.translate(side * r * 1.12, -r * 0.22);
+      ctx.fillStyle = bodyColor;
+      // Outer claw half
+      ctx.save(); ctx.rotate(side * (-0.35 - snap));
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.46, Math.PI * 0.2, Math.PI * 1.35); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore();
+      // Inner claw half
+      ctx.save(); ctx.rotate(side * (0.25 + snap));
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.38, -Math.PI * 0.35, Math.PI * 0.8); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore();
+      ctx.restore();
+    }
+
+    // Cracked Volcanic Rock Crab Carapace
+    if (!enemy.hatPopped) {
+      // Poppable Volcanic Magma Crown Spike!
+      ctx.fillStyle = '#f97316';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.24, -r * 0.56);
+      ctx.lineTo(0, -r * 1.12);
+      ctx.lineTo(r * 0.24, -r * 0.56);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+    ctx.fillStyle = '#44403c';
+    ctx.beginPath(); ctx.ellipse(0, r * 0.08, r * 1.04, r * 0.76, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // Glowing molten magma veins across carapace!
+    ctx.strokeStyle = '#f97316'; ctx.lineWidth = Math.max(2.5, size * 0.036);
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.68, -r * 0.18); ctx.lineTo(-r * 0.2, r * 0.14); ctx.lineTo(r * 0.28, -r * 0.12); ctx.lineTo(r * 0.68, r * 0.2);
+    ctx.stroke();
+    ctx.strokeStyle = '#020617'; ctx.lineWidth = Math.max(2.5, size * 0.042);
+
+    // Eye Stalks with fierce glowing amber crab eyes!
+    ctx.fillStyle = bodyColor;
+    ctx.beginPath(); ctx.roundRect(-r * 0.46, -r * 1.02, r * 0.22, r * 0.48, r * 0.08); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(r * 0.24, -r * 1.02, r * 0.22, r * 0.48, r * 0.08); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fde047';
+    ctx.beginPath(); ctx.arc(-r * 0.35, -r * 1.02, r * 0.22, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(r * 0.35, -r * 1.02, r * 0.22, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath(); ctx.arc(-r * 0.35, -r * 1.02, r * 0.09, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(r * 0.35, -r * 1.02, r * 0.09, 0, Math.PI * 2); ctx.fill();
+    glintY = -r * 0.18;
+
+  } else if (enemy.kind === 'knight_bot') {
+    // ⚔️ LASER KNIGHT-MECH — Tall armored sci-fi knight with crested plume helm, glowing energy shield & plasma lance!
+    // Armored Greave Legs
+    ctx.fillStyle = '#334155';
+    ctx.beginPath(); ctx.roundRect(-r * 0.56, r * 0.42 + stepL, r * 0.4, r * 0.62, r * 0.12); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(r * 0.16, r * 0.42 + stepR, r * 0.4, r * 0.62, r * 0.12); ctx.fill(); ctx.stroke();
+
+    // Armored Knight Breastplate + Shoulder Pauldrons
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath(); ctx.roundRect(-r * 0.72, -r * 0.44, r * 1.44, r * 0.96, r * 0.22); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = bodyColor;
+    ctx.beginPath(); ctx.arc(-r * 0.78, -r * 0.24, r * 0.34, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(r * 0.78, -r * 0.24, r * 0.34, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    // Glowing Energy Kite-Shield on Left Arm!
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.78)';
+    ctx.beginPath();
+    ctx.moveTo(-r * 1.24, -r * 0.36);
+    ctx.lineTo(-r * 0.58, -r * 0.36);
+    ctx.lineTo(-r * 0.62, r * 0.38);
+    ctx.lineTo(-r * 0.91, r * 0.72);
+    ctx.lineTo(-r * 1.2, r * 0.38);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fef08a';
+    ctx.beginPath(); ctx.arc(-r * 0.91, r * 0.08, r * 0.16, 0, Math.PI * 2); ctx.fill();
+
+    // Crackling Plasma Lance on Right Arm!
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath();
+    ctx.moveTo(r * 0.88, r * 0.35);
+    ctx.lineTo(r * 1.12, -r * 1.18);
+    ctx.lineTo(r * 1.26, r * 0.35);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    // Tall Crested Knight Helmet + Flowing Plume!
+    if (!enemy.hatPopped) {
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.18, -r * 1.06);
+      ctx.quadraticCurveTo(0, -r * 1.62, r * 0.58, -r * 1.28);
+      ctx.lineTo(r * 0.18, -r * 1.02);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+    ctx.fillStyle = bodyColor;
+    ctx.beginPath(); ctx.roundRect(-r * 0.54, -r * 1.12, r * 1.08, r * 0.74, r * 0.24); ctx.fill(); ctx.stroke();
+    // Glowing T-Visor Slit
+    ctx.fillStyle = '#020617';
+    ctx.fillRect(-r * 0.42, -r * 0.84, r * 0.84, r * 0.18);
+    ctx.fillRect(-r * 0.1, -r * 0.84, r * 0.2, r * 0.42);
+    ctx.fillStyle = lowHp ? '#fde047' : '#38bdf8';
+    ctx.fillRect(-r * 0.34, -r * 0.8, r * 0.68, r * 0.1);
+    glintY = -r * 0.74;
+
+  } else if (enemy.kind === 'astro_squid') {
+    // 👾 STAR-PHANTOM STRIDER — Towering tripod alien mech with glowing cyclops dome & twin orbiting satellites!
+    // 3 Long Articulated Strider Tripod Legs!
+    ctx.lineWidth = Math.max(4, size * 0.068);
+    const legAngles = [[-0.95, stepL], [0, -stepL * 0.5], [0.95, stepR]];
+    for (const [lx, lOff] of legAngles) {
+      ctx.strokeStyle = '#020617';
+      ctx.beginPath();
+      ctx.moveTo(lx * r * 0.4, r * 0.12);
+      ctx.lineTo(lx * r * 1.18, r * 0.45 + lOff * 0.5);
+      ctx.lineTo(lx * r * 0.88, r * 1.08 + lOff);
+      ctx.stroke();
+      ctx.lineWidth = Math.max(2.4, size * 0.038);
+      ctx.strokeStyle = '#64748b';
+      ctx.stroke();
+      ctx.lineWidth = Math.max(4, size * 0.068);
+    }
+    ctx.lineWidth = Math.max(2.5, size * 0.042);
+    ctx.strokeStyle = '#020617';
+
+    // Twin Orbiting Mini-Satellite Orbs!
+    for (let s = 0; s < 2; s++) {
+      const ang = time * 4.2 + s * Math.PI + enemy.bobOffset;
+      const ox = Math.cos(ang) * r * 1.18;
+      const oy = -r * 0.42 + Math.sin(ang) * r * 0.25;
+      ctx.fillStyle = s === 0 ? '#22d3ee' : '#f43f5e';
+      ctx.beginPath(); ctx.arc(ox, oy, r * 0.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+
+    // Poppable Cosmic Crystal Spire on Top of Strider Dome!
+    if (!enemy.hatPopped) {
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.2, -r * 1.12);
+      ctx.lineTo(0, -r * 1.62);
+      ctx.lineTo(r * 0.2, -r * 1.12);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+
+    // Tall Crystal Strider Dome + Giant Glowing Cyclops Eye!
+    ctx.fillStyle = bodyColor;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.72, r * 0.26);
+    ctx.quadraticCurveTo(-r * 0.82, -r * 1.12, 0, -r * 1.24);
+    ctx.quadraticCurveTo(r * 0.82, -r * 1.12, r * 0.72, r * 0.26);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    // Giant Glowing Cyclops Visor Eye
+    ctx.fillStyle = '#020617';
+    ctx.beginPath(); ctx.arc(0, -r * 0.42, r * 0.42, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = lowHp ? '#fde047' : '#38bdf8';
+    ctx.beginPath(); ctx.arc(Math.sin(time * 5 + enemy.bobOffset) * r * 0.12, -r * 0.42, r * 0.24, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#ffffff';
-    ctx.beginPath(); ctx.arc(scanX, eyeY, r * 0.11, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(-r * 0.08, -r * 0.5, r * 0.08, 0, Math.PI * 2); ctx.fill();
+    glintY = -r * 0.42;
+
+  } else if (enemy.kind === 'boss') {
+    // 👑 OVERLORD MEGA-BOT — Towering Multi-Limbed 3-Phase Super-Mech Boss!
+    // Heavy Hydraulic Stomping Legs
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath(); ctx.roundRect(-r * 0.74, r * 0.56 + stepL, r * 0.5, r * 0.56, r * 0.14); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(r * 0.24, r * 0.56 + stepR, r * 0.5, r * 0.56, r * 0.14); ctx.fill(); ctx.stroke();
+
+    // Twin Heavy Plasma Cannon Arms!
+    ctx.fillStyle = '#475569';
+    ctx.beginPath(); ctx.roundRect(-r * 1.48, -r * 0.05, r * 0.56, r * 0.52, r * 0.14); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(r * 0.92, -r * 0.05, r * 0.56, r * 0.52, r * 0.14); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#f97316';
+    ctx.beginPath(); ctx.arc(-r * 1.28, r * 0.22, r * 0.16, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(r * 1.28, r * 0.22, r * 0.16, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    // Twin Shoulder Rocket Pods
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath(); ctx.roundRect(-r * 1.32, -r * 0.88, r * 0.48, r * 0.72, r * 0.14); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(r * 0.84, -r * 0.88, r * 0.48, r * 0.72, r * 0.14); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#facc15';
+    [-1.08, 1.08].forEach((ox) => {
+      ctx.beginPath(); ctx.arc(ox * r, -r * 0.64, r * 0.14, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(ox * r, -r * 0.36, r * 0.14, 0, Math.PI * 2); ctx.fill();
+    });
+
+    // Armored Super-Mech Torso
+    ctx.fillStyle = enemy.hitFlash > 0 ? '#ffffff' : (enemy.bossPhase === 3 ? '#dc2626' : '#334155');
+    ctx.beginPath(); ctx.roundRect(-r * 0.94, -r * 0.84, r * 1.88, r * 1.56, r * 0.32); ctx.fill(); ctx.stroke();
+    // Glowing Chest Reactor Core
+    const corePulse = 1 + Math.sin(time * (enemy.bossPhase >= 2 ? 18 : 8)) * 0.14;
+    ctx.fillStyle = enemy.bossPhase === 3 ? '#fde047' : '#38bdf8';
+    ctx.beginPath(); ctx.arc(0, r * 0.28, r * 0.32 * corePulse, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // Spiked Golden Mecha Crown Crest!
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.65, -r * 0.84); ctx.lineTo(-r * 0.74, -r * 1.44); ctx.lineTo(-r * 0.24, -r * 1.06);
+    ctx.lineTo(0, -r * 1.56); ctx.lineTo(r * 0.24, -r * 1.06); ctx.lineTo(r * 0.74, -r * 1.44); ctx.lineTo(r * 0.65, -r * 0.84);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    // Sweeping Red Boss Visor Bar
+    ctx.fillStyle = '#020617';
+    ctx.beginPath(); ctx.roundRect(-r * 0.68, -r * 0.52, r * 1.36, r * 0.42, r * 0.16); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = lowHp ? '#fde047' : '#f43f5e';
+    ctx.beginPath(); ctx.roundRect(-r * 0.56, -r * 0.41, r * 1.12, r * 0.2, r * 0.08); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(Math.sin(time * 9) * r * 0.32, -r * 0.31, r * 0.1, 0, Math.PI * 2); ctx.fill();
+    glintY = -r * 0.31;
+
   } else {
-    ctx.beginPath(); ctx.arc(-r * 0.28 + scanX * 0.35, eyeY, r * 0.13, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(r * 0.28 + scanX * 0.35, eyeY, r * 0.13, 0, Math.PI * 2); ctx.fill();
+    // Mini Boss Drone / Fallback Hover-Drone with twin rotor blades!
+    const spin = Math.sin(time * 30) * r * 0.55;
+    ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = Math.max(2.5, size * 0.04);
+    ctx.beginPath(); ctx.moveTo(-spin, -r * 0.96); ctx.lineTo(spin, -r * 0.96); ctx.stroke();
+    ctx.strokeStyle = '#020617'; ctx.lineWidth = Math.max(2.5, size * 0.042);
+    ctx.beginPath(); ctx.moveTo(0, -r * 0.65); ctx.lineTo(0, -r * 0.96); ctx.stroke();
+    ctx.fillStyle = bodyColor;
+    ctx.beginPath(); ctx.ellipse(0, 0, r * 0.78, r * 0.58, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#020617';
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.3, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#f43f5e';
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.16, 0, Math.PI * 2); ctx.fill();
+    glintY = 0;
   }
 
   // Low-HP Comic Electric Sparks!
@@ -445,15 +747,15 @@ function drawCartoonEnemy(ctx, x, y, size, enemy, time) {
     ctx.stroke();
   }
 
-  // Attack Charging Telegraph Glint (signals incoming bolt for skilled Right-Click Parry / C-Hop!)
-  if (!enemy.cheered && enemy.chargeTimer > 0) {
+  // Attack Charging Telegraph Glint (signals incoming bolt for dodging or Right-Click Kick-Parry!)
+  if (charging) {
     const maxCharge = enemy.isBoss ? 0.5 : 0.65;
     const prog = Math.max(0, Math.min(1, 1 - enemy.chargeTimer / maxCharge));
     const glintR = r * (0.35 + prog * 0.52);
     ctx.save();
-    ctx.translate(0, eyeY);
+    ctx.translate(0, glintY);
     ctx.rotate(time * 24);
-    ctx.fillStyle = enemy.kind === 'cannonbot' ? '#f97316' : '#fef08a';
+    ctx.fillStyle = (enemy.kind === 'golem' || enemy.kind === 'knight_bot') ? '#f97316' : '#fef08a';
     ctx.strokeStyle = '#ef4444';
     ctx.lineWidth = Math.max(2, size * 0.03);
     ctx.beginPath();
@@ -486,7 +788,7 @@ function drawCartoonEnemy(ctx, x, y, size, enemy, time) {
     ctx.restore();
   }
 
-  // Crisp HP Bar for damaged bots
+  // Crisp HP Bar for damaged monsters
   if (!enemy.cheered && !enemy.isBoss && enemy.hp < enemy.maxHp) {
     const bw = r * 1.55;
     const bh = Math.max(5, size * 0.072);
@@ -756,6 +1058,75 @@ function drawCartoonProp(ctx, x, y, size, prop, time) {
     ctx.beginPath(); ctx.moveTo(-r * 0.32 * pulse, 0); ctx.lineTo(0, -r * 1.05 * pulse); ctx.lineTo(r * 0.32 * pulse, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#fde047';
     ctx.beginPath(); ctx.moveTo(-r * 0.14, 0); ctx.lineTo(0, -r * 0.68); ctx.lineTo(r * 0.14, 0); ctx.closePath(); ctx.fill();
+  } else if (prop.kind === 'tree') {
+    // Lush Layered Cartoon Valley Pine / Meadow Tree!
+    const sway = Math.sin(time * 2.4 + prop.x * 1.7) * r * 0.06;
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.24)';
+    ctx.beginPath(); ctx.ellipse(0, r * 1.05, r * 0.72, r * 0.18, 0, 0, Math.PI * 2); ctx.fill();
+    // Sturdy brown trunk
+    ctx.fillStyle = '#78350f';
+    ctx.beginPath(); ctx.roundRect(-r * 0.22, r * 0.15, r * 0.44, r * 0.9, r * 0.1); ctx.fill(); ctx.stroke();
+    // 3 scalloped cartoon foliage tiers!
+    const tiers = [
+      { y: r * 0.26, w: r * 1.08, h: r * 0.75, col: '#15803d' },
+      { y: -r * 0.24, w: r * 0.88, h: r * 0.68, col: '#16a34a' },
+      { y: -r * 0.72, w: r * 0.62, h: r * 0.58, col: '#4ade80' },
+    ];
+    for (const tr of tiers) {
+      ctx.fillStyle = tr.col;
+      ctx.beginPath();
+      ctx.moveTo(sway, tr.y - tr.h);
+      ctx.lineTo(-tr.w + sway * 0.5, tr.y);
+      ctx.quadraticCurveTo(0, tr.y + r * 0.16, tr.w + sway * 0.5, tr.y);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+  } else if (prop.kind === 'lily') {
+    // Floating Pond Lily Pad + Blooming Pink/Gold Lotus Flower!
+    const bob = Math.sin(time * 3.8 + prop.x * 2) * r * 0.08;
+    ctx.translate(0, r * 0.62 + bob);
+    // Water ripple ring
+    ctx.strokeStyle = 'rgba(224, 242, 254, 0.75)';
+    ctx.lineWidth = Math.max(1.8, size * 0.025);
+    ctx.beginPath(); ctx.ellipse(0, r * 0.08, r * 0.96, r * 0.28, 0, 0, Math.PI * 2); ctx.stroke();
+    // Green notched lily pad
+    ctx.strokeStyle = '#020617'; ctx.lineWidth = Math.max(2, size * 0.036);
+    ctx.fillStyle = '#22c55e';
+    ctx.beginPath(); ctx.ellipse(0, 0, r * 0.76, r * 0.24, 0, 0.28, Math.PI * 2 - 0.18); ctx.lineTo(0, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+    // Blooming pink lotus petals!
+    ctx.fillStyle = '#f472b6';
+    for (let k = -1; k <= 1; k++) {
+      ctx.beginPath(); ctx.ellipse(k * r * 0.2, -r * 0.16, r * 0.18, r * 0.26, k * 0.38, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    ctx.fillStyle = '#fde047';
+    ctx.beginPath(); ctx.arc(0, -r * 0.14, r * 0.13, 0, Math.PI * 2); ctx.fill();
+  } else if (prop.kind === 'mushroom') {
+    // Goofy Giant Cartoon Red-and-White Polka-Dot Toadstool!
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.24)';
+    ctx.beginPath(); ctx.ellipse(0, r * 1.0, r * 0.68, r * 0.18, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fef3c7';
+    ctx.beginPath(); ctx.roundRect(-r * 0.28, r * 0.08, r * 0.56, r * 0.92, r * 0.16); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath(); ctx.ellipse(0, r * 0.06, r * 0.88, r * 0.54, 0, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(-r * 0.36, -r * 0.16, r * 0.14, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(r * 0.12, -r * 0.28, r * 0.16, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(r * 0.44, -r * 0.1, r * 0.12, 0, Math.PI * 2); ctx.fill();
+  } else if (prop.kind === 'crystal') {
+    // Glowing Faceted Magic Lagoon / Waterfall Crystal Cluster!
+    const col = prop.color || '#22d3ee';
+    const glow = 0.72 + Math.sin(time * 6 + prop.x) * 0.25;
+    ctx.fillStyle = col;
+    ctx.globalAlpha = glow * 0.35;
+    ctx.beginPath(); ctx.arc(0, r * 0.15, r * 1.15, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 1;
+    // Left & right side crystal shards
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.moveTo(-r * 0.68, r * 0.98); ctx.lineTo(-r * 0.84, -r * 0.18); ctx.lineTo(-r * 0.36, -r * 0.42); ctx.lineTo(-r * 0.18, r * 0.98); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(r * 0.2, r * 0.98); ctx.lineTo(r * 0.42, -r * 0.32); ctx.lineTo(r * 0.86, -r * 0.08); ctx.lineTo(r * 0.66, r * 0.98); ctx.closePath(); ctx.fill(); ctx.stroke();
+    // Tall center prism
+    ctx.beginPath(); ctx.moveTo(-r * 0.34, r * 1.0); ctx.lineTo(-r * 0.3, -r * 0.56); ctx.lineTo(0, -r * 1.08); ctx.lineTo(r * 0.3, -r * 0.56); ctx.lineTo(r * 0.34, r * 1.0); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.65)';
+    ctx.beginPath(); ctx.moveTo(-r * 0.08, -r * 0.86); ctx.lineTo(0, -r * 0.48); ctx.lineTo(-r * 0.16, r * 0.52); ctx.closePath(); ctx.fill();
   } else if (prop.kind === 'cupcake' || prop.kind === 'hp_cell') {
     // Glowing Green Health Cell (+1 ❤️ HP!)
     const bob = Math.sin(time * 6 + prop.x) * r * 0.16;
@@ -795,7 +1166,7 @@ function drawCartoonProp(ctx, x, y, size, prop, time) {
     ctx.beginPath(); ctx.ellipse(0, 0, r * 1.14, r * 1.48, 0, 0, Math.PI * 2); ctx.stroke();
     drawPropLabel(
       ctx,
-      prop.unlocked ? '🏁 EXIT OPEN!' : '🔒 CLEAR BOTS!',
+      prop.unlocked ? '🏁 EXIT OPEN!' : '🔒 CLEAR MONSTERS!',
       -r * 1.62,
       size,
       prop.unlocked ? '#16a34a' : '#334155',
@@ -1045,18 +1416,34 @@ function drawCartoonProp(ctx, x, y, size, prop, time) {
   ctx.restore();
 }
 
-// 6 Expressive Befriendable Cartoon Animal Companions (Cyber Pup, Turbo Fox, Robo Owl, Mecha Panda, Mini Dragon, Star Llama!)
+// 6 Expressive Heroic Animal Companions (Cyber Pup, Turbo Fox, Robo Owl, Mecha Panda, Mini Dragon, Star Llama!)
+// Actively stand in front to GUARD with energy shields, BLOCK/DEFLECT shots, LUNGE-ATTACK, FETCH loot & SCOUT!
 function drawAnimalCompanion(ctx, x, y, size, animal, time) {
   ctx.save();
   const sp = animal.species || 'pup';
   const lvl = animal.level || 1;
+  const aiState = animal.tamed ? (animal.aiState || 'scout') : 'wild';
+  const isBlocking = animal.tamed && (animal.shieldFlash || 0) > 0;
+  const isAttacking = animal.tamed && ((animal.attackAnim || 0) > 0 || aiState === 'attack');
+  const isGuarding = animal.tamed && aiState === 'guard';
+  const isFetching = animal.tamed && aiState === 'fetch';
+  const isHeroPose = isBlocking || isAttacking || isGuarding;
+
+  const bobFreq = isFetching ? 14 : (isGuarding ? 7.5 : (animal.tamed ? 9.5 : 5));
   const hover = (sp === 'owl' || sp === 'dragon')
     ? -size * (0.18 + Math.sin(time * 7 + (animal.bobOffset || 0)) * 0.08)
-    : -Math.abs(Math.sin(time * (animal.tamed ? 9 : 5) + (animal.bobOffset || 0))) * size * 0.1;
+    : -Math.abs(Math.sin(time * bobFreq + (animal.bobOffset || 0))) * size * (isFetching ? 0.14 : 0.1);
 
-  // Upgraded pets grow slightly bigger & prouder!
-  const lvlScale = animal.tamed ? (1 + (lvl - 1) * 0.07) : 1.0;
+  // Upgraded pets grow slightly bigger & prouder, and lunge dynamically when attacking or blocking!
+  const attackBoost = (animal.attackAnim || 0) > 0 ? Math.sin(Math.min(1, animal.attackAnim / 0.42) * Math.PI) * 0.15 : 0;
+  const blockBoost = isBlocking ? Math.min(0.14, animal.shieldFlash * 0.18) : 0;
+  const lvlScale = (animal.tamed ? (1 + (lvl - 1) * 0.07) : 1.0) * (1 + attackBoost + blockBoost);
+  const tilt = isAttacking
+    ? Math.sin(time * 24) * 0.09
+    : (isFetching ? Math.sin(time * 16 + (animal.bobOffset || 0)) * 0.1 : 0);
+
   ctx.translate(x, y + hover);
+  if (tilt !== 0) ctx.rotate(tilt);
   ctx.scale(lvlScale, lvlScale);
 
   const r = size * 0.34;
@@ -1064,15 +1451,32 @@ function drawAnimalCompanion(ctx, x, y, size, animal, time) {
   ctx.lineWidth = Math.max(2.4, size * 0.042);
   ctx.lineJoin = 'round';
 
-  // Ground shadow + glowing team/wild halo
+  // Ground shadow + glowing team/guard/wild halo
   ctx.fillStyle = 'rgba(2, 6, 23, 0.28)';
-  ctx.beginPath(); ctx.ellipse(0, r * 1.08, r * 0.82, r * 0.2, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(0, r * 1.08, r * 0.86, r * 0.22, 0, 0, Math.PI * 2); ctx.fill();
 
-  const auraPulse = 1 + Math.sin(time * 6 + (animal.bobOffset || 0)) * 0.1;
-  ctx.fillStyle = animal.tamed
-    ? (lvl >= 3 ? 'rgba(250, 204, 21, 0.35)' : 'rgba(74, 222, 128, 0.32)')
-    : 'rgba(244, 114, 182, 0.35)';
-  ctx.beginPath(); ctx.arc(0, 0, r * 1.24 * auraPulse, 0, Math.PI * 2); ctx.fill();
+  const auraPulse = 1 + Math.sin(time * 7 + (animal.bobOffset || 0)) * 0.1;
+  ctx.fillStyle = !animal.tamed
+    ? 'rgba(244, 114, 182, 0.35)'
+    : isBlocking
+      ? 'rgba(56, 189, 248, 0.52)'
+      : isGuarding
+        ? 'rgba(34, 211, 238, 0.38)'
+        : isFetching
+          ? 'rgba(250, 204, 21, 0.40)'
+          : (lvl >= 3 ? 'rgba(250, 204, 21, 0.35)' : 'rgba(74, 222, 128, 0.32)');
+  ctx.beginPath(); ctx.arc(0, 0, r * (isGuarding || isBlocking ? 1.38 : 1.24) * auraPulse, 0, Math.PI * 2); ctx.fill();
+
+  // Vanguard Guard Ground Ring when actively standing in front protecting the player!
+  if (isGuarding || isBlocking) {
+    ctx.save();
+    ctx.strokeStyle = isBlocking ? '#facc15' : '#38bdf8';
+    ctx.lineWidth = Math.max(2.2, size * 0.036);
+    ctx.beginPath();
+    ctx.ellipse(0, r * 1.04, r * 1.18 * auraPulse, r * 0.34, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
 
   // Species-specific silhouette & cute-cool cartoon details!
   if (sp === 'pup') {
@@ -1097,7 +1501,7 @@ function drawAnimalCompanion(ctx, x, y, size, animal, time) {
     ctx.beginPath(); ctx.ellipse(0, r * 0.24, r * 0.64, r * 0.4, 0, 0, Math.PI * 2); ctx.fill();
   } else if (sp === 'owl') {
     // 🦉 Robo Owl — flapping purple neon wings, big golden eyes!
-    const flap = Math.sin(time * 14 + (animal.bobOffset || 0)) * 0.42;
+    const flap = Math.sin(time * (isHeroPose ? 20 : 14) + (animal.bobOffset || 0)) * 0.46;
     ctx.fillStyle = '#7e22ce';
     ctx.save(); ctx.translate(-r * 0.72, 0); ctx.rotate(flap);
     ctx.beginPath(); ctx.ellipse(-r * 0.35, 0, r * 0.46, r * 0.24, -0.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore();
@@ -1116,19 +1520,17 @@ function drawAnimalCompanion(ctx, x, y, size, animal, time) {
     ctx.beginPath(); ctx.roundRect(-r * 0.84, -r * 0.7, r * 1.68, r * 1.48, r * 0.5); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#22c55e';
     ctx.fillRect(-r * 0.82, -r * 0.52, r * 1.64, r * 0.22);
-    // Cute black panda eye patches
     ctx.fillStyle = '#0f172a';
     ctx.beginPath(); ctx.ellipse(-r * 0.34, -r * 0.08, r * 0.24, r * 0.2, -0.2, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.ellipse(r * 0.34, -r * 0.08, r * 0.24, r * 0.2, 0.2, 0, Math.PI * 2); ctx.fill();
   } else if (sp === 'dragon') {
     // 🐉 Mini Dragon — flapping crimson wings, gold horns & blazing belly!
-    const flap = Math.sin(time * 12 + (animal.bobOffset || 0)) * 0.38;
+    const flap = Math.sin(time * (isHeroPose ? 18 : 12) + (animal.bobOffset || 0)) * 0.42;
     ctx.fillStyle = '#f97316';
     ctx.save(); ctx.translate(-r * 0.68, -r * 0.1); ctx.rotate(flap);
     ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-r * 0.9, -r * 0.52); ctx.lineTo(-r * 0.68, r * 0.32); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
     ctx.save(); ctx.translate(r * 0.68, -r * 0.1); ctx.rotate(-flap);
     ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(r * 0.9, -r * 0.52); ctx.lineTo(r * 0.68, r * 0.32); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
-    // Golden dragon horns
     ctx.fillStyle = '#facc15';
     ctx.beginPath(); ctx.moveTo(-r * 0.48, -r * 0.65); ctx.lineTo(-r * 0.68, -r * 1.24); ctx.lineTo(-r * 0.16, -r * 0.72); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(r * 0.48, -r * 0.65); ctx.lineTo(r * 0.68, -r * 1.24); ctx.lineTo(r * 0.16, -r * 0.72); ctx.closePath(); ctx.fill(); ctx.stroke();
@@ -1147,21 +1549,116 @@ function drawAnimalCompanion(ctx, x, y, size, animal, time) {
     ctx.fillRect(-r * 0.62, r * 0.25, r * 1.24, r * 0.32);
   }
 
-  // Friendly Bright Sparkly Eyes + Happy Smile!
+  // Expressive Eyes — Bright Sparkly when scouting/happy, Determined Superhero Brows when Guarding/Attacking!
   const eyeY = sp === 'pet_llama' ? -r * 0.34 : -r * 0.12;
   ctx.fillStyle = '#ffffff';
   ctx.beginPath(); ctx.arc(-r * 0.32, eyeY, r * 0.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   ctx.beginPath(); ctx.arc(r * 0.32, eyeY, r * 0.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#020617';
+  ctx.fillStyle = isBlocking ? '#0284c7' : '#020617';
   ctx.beginPath(); ctx.arc(-r * 0.3, eyeY, r * 0.1, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.arc(r * 0.3, eyeY, r * 0.1, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#ffffff';
   ctx.beginPath(); ctx.arc(-r * 0.34, eyeY - r * 0.05, r * 0.04, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.arc(r * 0.26, eyeY - r * 0.05, r * 0.04, 0, Math.PI * 2); ctx.fill();
 
+  if (isHeroPose) {
+    // Determined heroic angled eyebrows!
+    ctx.strokeStyle = '#020617';
+    ctx.lineWidth = Math.max(2.4, size * 0.044);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.56, eyeY - r * 0.28); ctx.lineTo(-r * 0.12, eyeY - r * 0.14);
+    ctx.moveTo(r * 0.56, eyeY - r * 0.28); ctx.lineTo(r * 0.12, eyeY - r * 0.14);
+    ctx.stroke();
+  }
+
   if (sp !== 'owl') {
     ctx.strokeStyle = '#020617'; ctx.lineWidth = Math.max(2, size * 0.032);
-    ctx.beginPath(); ctx.arc(0, eyeY + r * 0.32, r * 0.18, 0.15, Math.PI - 0.15); ctx.stroke();
+    if (isAttacking) {
+      // Energetic heroic battle shout!
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath(); ctx.ellipse(0, eyeY + r * 0.34, r * 0.22, r * 0.16, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    } else {
+      ctx.beginPath(); ctx.arc(0, eyeY + r * 0.32, r * 0.18, 0.15, Math.PI - 0.15); ctx.stroke();
+    }
+  }
+
+  // Heroic Energy Star Burst when attacking!
+  if ((animal.attackAnim || 0) > 0.05) {
+    const aProg = Math.min(1, animal.attackAnim / 0.42);
+    ctx.save();
+    ctx.translate(r * 0.85, -r * 0.05);
+    ctx.rotate(time * 22);
+    ctx.fillStyle = '#fef08a';
+    ctx.strokeStyle = '#f97316';
+    ctx.lineWidth = Math.max(1.8, size * 0.028);
+    ctx.beginPath();
+    for (let k = 0; k < 8; k++) {
+      const rr = (k % 2 === 0 ? r * 0.48 : r * 0.2) * aProg;
+      const ang = (k * Math.PI) / 4;
+      if (k === 0) ctx.moveTo(Math.cos(ang) * rr, Math.sin(ang) * rr);
+      else ctx.lineTo(Math.cos(ang) * rr, Math.sin(ang) * rr);
+    }
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+
+  // Golden Sparkles when zooming out to Fetch Loot!
+  if (isFetching) {
+    ctx.save();
+    for (let k = 0; k < 3; k++) {
+      const sa = time * 8 + k * 2.1;
+      ctx.fillStyle = k % 2 === 0 ? '#facc15' : '#ffffff';
+      ctx.beginPath();
+      ctx.arc(Math.cos(sa) * r * 1.05, Math.sin(sa) * r * 0.75, Math.max(2.5, r * 0.14), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // Raised Energy Buckler Shield when actively GUARDING in front of player!
+  if (isGuarding && !isBlocking) {
+    ctx.save();
+    ctx.translate(r * 0.78, r * 0.08);
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.55)';
+    ctx.strokeStyle = '#e0f2fe';
+    ctx.lineWidth = Math.max(2.2, size * 0.036);
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 0.58);
+    ctx.lineTo(r * 0.44, -r * 0.34);
+    ctx.lineTo(r * 0.34, r * 0.34);
+    ctx.lineTo(0, r * 0.62);
+    ctx.lineTo(-r * 0.34, r * 0.34);
+    ctx.lineTo(-r * 0.44, -r * 0.34);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.15, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  // FULL HEXAGONAL ENERGY SHIELD BUBBLE when actively Blocking / Deflecting a shot!
+  if (isBlocking) {
+    const sf = Math.min(1, animal.shieldFlash / 0.7);
+    ctx.save();
+    ctx.globalAlpha = 0.38 + sf * 0.45;
+    ctx.fillStyle = lvl >= 3 ? 'rgba(250, 204, 21, 0.38)' : 'rgba(56, 189, 248, 0.42)';
+    ctx.strokeStyle = lvl >= 3 ? '#fde047' : '#7dd3fc';
+    ctx.lineWidth = Math.max(3, size * 0.052);
+    const sr = r * (1.42 + (1 - sf) * 0.28);
+    ctx.beginPath();
+    for (let k = 0; k < 6; k++) {
+      const a = (k * Math.PI) / 3 + time * 3;
+      const hx = Math.cos(a) * sr;
+      const hy = Math.sin(a) * sr;
+      if (k === 0) ctx.moveTo(hx, hy);
+      else ctx.lineTo(hx, hy);
+    }
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = Math.max(2, size * 0.028);
+    ctx.beginPath(); ctx.arc(0, 0, sr * 0.86, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
   }
 
   // Golden Crown on Upgraded Lv.3+ Companions!
@@ -1180,10 +1677,25 @@ function drawAnimalCompanion(ctx, x, y, size, animal, time) {
     ctx.closePath(); ctx.fill(); ctx.stroke();
   }
 
-  // Floating Pet / Wild Label!
+  // Dynamic Action Pet / Wild Label!
   const topY = sp === 'pet_llama' ? -r * 1.72 : -r * 1.45;
   if (animal.tamed) {
-    drawPropLabel(ctx, `${animal.emoji || '🐾'} Lv.${lvl}`, topY, Math.max(size, 44), lvl >= 3 ? '#ca8a04' : '#15803d', '#ffffff');
+    let badgeTxt = `${animal.emoji || '🐾'} Lv.${lvl}`;
+    let badgeBg = lvl >= 3 ? '#ca8a04' : '#15803d';
+    if (isBlocking) {
+      badgeTxt = lvl >= 3 ? '🛡️ DEFLECT!' : '🛡️ BLOCKED!';
+      badgeBg = '#0284c7';
+    } else if (isAttacking) {
+      badgeTxt = `${animal.emoji || '⚡'} ATTACK!`;
+      badgeBg = '#ea580c';
+    } else if (isFetching) {
+      badgeTxt = '🎁 FETCH!';
+      badgeBg = '#ca8a04';
+    } else if (isGuarding) {
+      badgeTxt = `🛡️ GUARD Lv.${lvl}`;
+      badgeBg = '#0e7490';
+    }
+    drawPropLabel(ctx, badgeTxt, topY, Math.max(size, 44), badgeBg, '#ffffff');
   } else {
     const shortName = ((animal.name && animal.name.split(' ')[1]) || animal.name || 'PET').toUpperCase();
     const wildTag = sp === 'dragon' ? '🐉 RARE DRAGON! ADOPT!' : `${animal.emoji || '🐾'} ADOPT ${shortName}!`;

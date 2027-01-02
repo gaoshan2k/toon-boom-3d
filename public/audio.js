@@ -348,6 +348,30 @@ class CartoonAudio {
     else this.playTone(540, 760, 0.08, 'triangle', 0.065);
   }
 
+  playPetBlock(deflected = false) {
+    // Crisp heroic pet energy-shield block / deflect chime!
+    this.playTone(660, deflected ? 1320 : 980, 0.11, 'triangle', 0.14);
+    this.playTone(987.77, deflected ? 1760 : 1174.66, 0.14, 'sine', 0.12, 0.03);
+  }
+
+  playPetFetch() {
+    // Playful happy pet loot-fetch chirp!
+    this.playTone(587.33, 880, 0.08, 'triangle', 0.1);
+    this.playTone(880, 1174.66, 0.1, 'sine', 0.1, 0.05);
+  }
+
+  playWaterStep() {
+    // Gentle bubbly pond wading splash!
+    this.playNoise(0.08, 0.06, 1500);
+    this.playTone(380, 560, 0.06, 'sine', 0.04);
+  }
+
+  playLavaBoing() {
+    // Goofy cartoon hot-spring bounce off magma river!
+    this.playTone(200, 780, 0.18, 'sawtooth', 0.13);
+    this.playTone(320, 960, 0.14, 'triangle', 0.1, 0.04);
+  }
+
   playVictory() {
     const melody = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5, 1318.5, 1567.98];
     melody.forEach((f, i) => {
