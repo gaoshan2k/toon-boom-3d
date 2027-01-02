@@ -447,7 +447,8 @@ function drawCartoonEnemy(ctx, x, y, size, enemy, time) {
 
   // Attack Charging Telegraph Glint (signals incoming bolt for skilled Right-Click Parry / C-Hop!)
   if (!enemy.cheered && enemy.chargeTimer > 0) {
-    const prog = Math.min(1, 1 - enemy.chargeTimer / 0.55);
+    const maxCharge = enemy.isBoss ? 0.5 : 0.65;
+    const prog = Math.max(0, Math.min(1, 1 - enemy.chargeTimer / maxCharge));
     const glintR = r * (0.35 + prog * 0.52);
     ctx.save();
     ctx.translate(0, eyeY);
@@ -979,6 +980,214 @@ function drawCartoonProp(ctx, x, y, size, prop, time) {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText('🌟', 0, 2);
     drawPropLabel(ctx, '🌟 SECRET STAR!', -r * 1.32, size, '#a16207');
+  } else if (prop.kind === 'pack_up') {
+    // 🎒 PACK SIZE +1 LOOT (Expands Pet Pack up to 5!)
+    const bob = Math.sin(time * 6.5 + prop.x) * r * 0.18;
+    ctx.translate(0, bob);
+    const aura = 1 + Math.sin(time * 7) * 0.12;
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.48)';
+    ctx.beginPath(); ctx.arc(0, 0, r * 1.28 * aura, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#0284c7';
+    ctx.beginPath(); ctx.roundRect(-r * 0.72, -r * 0.68, r * 1.44, r * 1.42, r * 0.34); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath(); ctx.roundRect(-r * 0.46, -r * 0.04, r * 0.92, r * 0.56, r * 0.18); ctx.fill(); ctx.stroke();
+    ctx.font = `${Math.max(14, Math.floor(size * 0.32))}px sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('🎒', 0, -r * 0.24);
+    drawPropLabel(ctx, '🎒 PACK +1!', -r * 1.32, size, '#0369a1');
+  } else if (prop.kind === 'pet_upgrade') {
+    // 🍖 PET UPGRADE CRYSTAL (Levels up your Animal Companions!)
+    const bob = Math.sin(time * 7 + prop.y) * r * 0.18;
+    ctx.translate(0, bob);
+    const pulse = 1 + Math.sin(time * 8) * 0.12;
+    ctx.fillStyle = 'rgba(236, 72, 153, 0.48)';
+    ctx.beginPath(); ctx.arc(0, 0, r * 1.26 * pulse, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ec4899';
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 0.98); ctx.lineTo(r * 0.8, 0); ctx.lineTo(0, r * 0.98); ctx.lineTo(-r * 0.8, 0);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fde047';
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.42, 0, Math.PI * 2); ctx.fill();
+    ctx.font = `${Math.max(13, Math.floor(size * 0.3))}px sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('🍖', 0, 2);
+    drawPropLabel(ctx, '🍖 PET LEVEL UP!', -r * 1.34, size, '#be185d');
+  } else if (prop.kind === 'chest') {
+    // 🎁 MYSTERY EXPLORATION TREASURE CHEST!
+    const bob = prop.opened ? 0 : Math.abs(Math.sin(time * 4.5 + prop.x)) * r * 0.12;
+    ctx.translate(0, -bob + r * 0.15);
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.32)';
+    ctx.beginPath(); ctx.ellipse(0, r * 0.78, r * 0.95, r * 0.22, 0, 0, Math.PI * 2); ctx.fill();
+    if (!prop.opened) {
+      ctx.fillStyle = 'rgba(250, 204, 21, 0.35)';
+      ctx.beginPath(); ctx.arc(0, 0, r * 1.28, 0, Math.PI * 2); ctx.fill();
+    }
+    // Chest base
+    ctx.fillStyle = prop.opened ? '#78350f' : '#b45309';
+    ctx.beginPath(); ctx.roundRect(-r * 0.86, -r * 0.22, r * 1.72, r * 0.98, r * 0.14); ctx.fill(); ctx.stroke();
+    // Lid (open tilted back if opened!)
+    ctx.fillStyle = prop.opened ? '#92400e' : '#d97706';
+    if (prop.opened) {
+      ctx.beginPath(); ctx.roundRect(-r * 0.86, -r * 0.92, r * 1.72, r * 0.52, r * 0.22); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath(); ctx.arc(0, -r * 0.28, r * 0.42, 0, Math.PI * 2); ctx.fill();
+    } else {
+      ctx.beginPath(); ctx.roundRect(-r * 0.88, -r * 0.68, r * 1.76, r * 0.56, r * 0.24); ctx.fill(); ctx.stroke();
+      // Gold bands + glowing keyhole lock
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(-r * 0.62, -r * 0.66, r * 0.2, r * 1.38);
+      ctx.fillRect(r * 0.42, -r * 0.66, r * 0.2, r * 1.38);
+      ctx.beginPath(); ctx.roundRect(-r * 0.22, -r * 0.32, r * 0.44, r * 0.44, r * 0.1); ctx.fill(); ctx.stroke();
+      drawPropLabel(ctx, prop.label || '🎁 WALK UP / KICK!', -r * 1.18, size, '#b45309');
+    }
+  }
+
+  ctx.restore();
+}
+
+// 6 Expressive Befriendable Cartoon Animal Companions (Cyber Pup, Turbo Fox, Robo Owl, Mecha Panda, Mini Dragon, Star Llama!)
+function drawAnimalCompanion(ctx, x, y, size, animal, time) {
+  ctx.save();
+  const sp = animal.species || 'pup';
+  const lvl = animal.level || 1;
+  const hover = (sp === 'owl' || sp === 'dragon')
+    ? -size * (0.18 + Math.sin(time * 7 + (animal.bobOffset || 0)) * 0.08)
+    : -Math.abs(Math.sin(time * (animal.tamed ? 9 : 5) + (animal.bobOffset || 0))) * size * 0.1;
+
+  // Upgraded pets grow slightly bigger & prouder!
+  const lvlScale = animal.tamed ? (1 + (lvl - 1) * 0.07) : 1.0;
+  ctx.translate(x, y + hover);
+  ctx.scale(lvlScale, lvlScale);
+
+  const r = size * 0.34;
+  ctx.strokeStyle = '#020617';
+  ctx.lineWidth = Math.max(2.4, size * 0.042);
+  ctx.lineJoin = 'round';
+
+  // Ground shadow + glowing team/wild halo
+  ctx.fillStyle = 'rgba(2, 6, 23, 0.28)';
+  ctx.beginPath(); ctx.ellipse(0, r * 1.08, r * 0.82, r * 0.2, 0, 0, Math.PI * 2); ctx.fill();
+
+  const auraPulse = 1 + Math.sin(time * 6 + (animal.bobOffset || 0)) * 0.1;
+  ctx.fillStyle = animal.tamed
+    ? (lvl >= 3 ? 'rgba(250, 204, 21, 0.35)' : 'rgba(74, 222, 128, 0.32)')
+    : 'rgba(244, 114, 182, 0.35)';
+  ctx.beginPath(); ctx.arc(0, 0, r * 1.24 * auraPulse, 0, Math.PI * 2); ctx.fill();
+
+  // Species-specific silhouette & cute-cool cartoon details!
+  if (sp === 'pup') {
+    // 🐶 Cyber Pup — cyan armor vest, floppy ears, bright golden visor collar!
+    ctx.fillStyle = '#0284c7';
+    ctx.beginPath(); ctx.ellipse(-r * 0.78, -r * 0.28, r * 0.26, r * 0.5, 0.35, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(r * 0.78, -r * 0.28, r * 0.26, r * 0.5, -0.35, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath(); ctx.roundRect(-r * 0.74, -r * 0.68, r * 1.48, r * 1.42, r * 0.44); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath(); ctx.ellipse(0, r * 0.22, r * 0.52, r * 0.38, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(-r * 0.58, r * 0.54, r * 1.16, r * 0.2);
+  } else if (sp === 'fox') {
+    // 🦊 Turbo Fox — sharp flame ears, bright orange coat, creamy cheeks!
+    ctx.fillStyle = '#ea580c';
+    ctx.beginPath(); ctx.moveTo(-r * 0.78, -r * 0.4); ctx.lineTo(-r * 0.62, -r * 1.22); ctx.lineTo(-r * 0.14, -r * 0.64); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(r * 0.78, -r * 0.4); ctx.lineTo(r * 0.62, -r * 1.22); ctx.lineTo(r * 0.14, -r * 0.64); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#f97316';
+    ctx.beginPath(); ctx.roundRect(-r * 0.78, -r * 0.68, r * 1.56, r * 1.38, r * 0.45); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fef3c7';
+    ctx.beginPath(); ctx.ellipse(0, r * 0.24, r * 0.64, r * 0.4, 0, 0, Math.PI * 2); ctx.fill();
+  } else if (sp === 'owl') {
+    // 🦉 Robo Owl — flapping purple neon wings, big golden eyes!
+    const flap = Math.sin(time * 14 + (animal.bobOffset || 0)) * 0.42;
+    ctx.fillStyle = '#7e22ce';
+    ctx.save(); ctx.translate(-r * 0.72, 0); ctx.rotate(flap);
+    ctx.beginPath(); ctx.ellipse(-r * 0.35, 0, r * 0.46, r * 0.24, -0.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.translate(r * 0.72, 0); ctx.rotate(-flap);
+    ctx.beginPath(); ctx.ellipse(r * 0.35, 0, r * 0.46, r * 0.24, 0.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore();
+    ctx.fillStyle = '#a855f7';
+    ctx.beginPath(); ctx.ellipse(0, 0, r * 0.78, r * 0.86, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath(); ctx.moveTo(-r * 0.16, r * 0.04); ctx.lineTo(r * 0.16, r * 0.04); ctx.lineTo(0, r * 0.32); ctx.closePath(); ctx.fill(); ctx.stroke();
+  } else if (sp === 'panda') {
+    // 🐼 Mecha Panda — round black ears, white armor body, green headband!
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath(); ctx.arc(-r * 0.64, -r * 0.72, r * 0.32, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(r * 0.64, -r * 0.72, r * 0.32, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath(); ctx.roundRect(-r * 0.84, -r * 0.7, r * 1.68, r * 1.48, r * 0.5); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#22c55e';
+    ctx.fillRect(-r * 0.82, -r * 0.52, r * 1.64, r * 0.22);
+    // Cute black panda eye patches
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath(); ctx.ellipse(-r * 0.34, -r * 0.08, r * 0.24, r * 0.2, -0.2, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(r * 0.34, -r * 0.08, r * 0.24, r * 0.2, 0.2, 0, Math.PI * 2); ctx.fill();
+  } else if (sp === 'dragon') {
+    // 🐉 Mini Dragon — flapping crimson wings, gold horns & blazing belly!
+    const flap = Math.sin(time * 12 + (animal.bobOffset || 0)) * 0.38;
+    ctx.fillStyle = '#f97316';
+    ctx.save(); ctx.translate(-r * 0.68, -r * 0.1); ctx.rotate(flap);
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-r * 0.9, -r * 0.52); ctx.lineTo(-r * 0.68, r * 0.32); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.translate(r * 0.68, -r * 0.1); ctx.rotate(-flap);
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(r * 0.9, -r * 0.52); ctx.lineTo(r * 0.68, r * 0.32); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+    // Golden dragon horns
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath(); ctx.moveTo(-r * 0.48, -r * 0.65); ctx.lineTo(-r * 0.68, -r * 1.24); ctx.lineTo(-r * 0.16, -r * 0.72); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(r * 0.48, -r * 0.65); ctx.lineTo(r * 0.68, -r * 1.24); ctx.lineTo(r * 0.16, -r * 0.72); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath(); ctx.roundRect(-r * 0.76, -r * 0.72, r * 1.52, r * 1.48, r * 0.42); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fde047';
+    ctx.beginPath(); ctx.ellipse(0, r * 0.3, r * 0.46, r * 0.36, 0, 0, Math.PI * 2); ctx.fill();
+  } else {
+    // 🦙 Star Llama — tall pink/cyan fluffy neck & tall ears!
+    ctx.fillStyle = '#ec4899';
+    ctx.beginPath(); ctx.roundRect(-r * 0.48, -r * 1.38, r * 0.24, r * 0.52, r * 0.1); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(r * 0.24, -r * 1.38, r * 0.24, r * 0.52, r * 0.1); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#f472b6';
+    ctx.beginPath(); ctx.roundRect(-r * 0.64, -r * 0.94, r * 1.28, r * 1.72, r * 0.4); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(-r * 0.62, r * 0.25, r * 1.24, r * 0.32);
+  }
+
+  // Friendly Bright Sparkly Eyes + Happy Smile!
+  const eyeY = sp === 'pet_llama' ? -r * 0.34 : -r * 0.12;
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath(); ctx.arc(-r * 0.32, eyeY, r * 0.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(r * 0.32, eyeY, r * 0.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#020617';
+  ctx.beginPath(); ctx.arc(-r * 0.3, eyeY, r * 0.1, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(r * 0.3, eyeY, r * 0.1, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath(); ctx.arc(-r * 0.34, eyeY - r * 0.05, r * 0.04, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(r * 0.26, eyeY - r * 0.05, r * 0.04, 0, Math.PI * 2); ctx.fill();
+
+  if (sp !== 'owl') {
+    ctx.strokeStyle = '#020617'; ctx.lineWidth = Math.max(2, size * 0.032);
+    ctx.beginPath(); ctx.arc(0, eyeY + r * 0.32, r * 0.18, 0.15, Math.PI - 0.15); ctx.stroke();
+  }
+
+  // Golden Crown on Upgraded Lv.3+ Companions!
+  if (animal.tamed && lvl >= 3) {
+    ctx.fillStyle = '#facc15';
+    ctx.strokeStyle = '#020617'; ctx.lineWidth = Math.max(2, size * 0.03);
+    const cy = sp === 'pet_llama' ? -r * 1.48 : -r * 0.96;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.34, cy + r * 0.16);
+    ctx.lineTo(-r * 0.38, cy - r * 0.2);
+    ctx.lineTo(-r * 0.14, cy);
+    ctx.lineTo(0, cy - r * 0.28);
+    ctx.lineTo(r * 0.14, cy);
+    ctx.lineTo(r * 0.38, cy - r * 0.2);
+    ctx.lineTo(r * 0.34, cy + r * 0.16);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+  }
+
+  // Floating Pet / Wild Label!
+  const topY = sp === 'pet_llama' ? -r * 1.72 : -r * 1.45;
+  if (animal.tamed) {
+    drawPropLabel(ctx, `${animal.emoji || '🐾'} Lv.${lvl}`, topY, Math.max(size, 44), lvl >= 3 ? '#ca8a04' : '#15803d', '#ffffff');
+  } else {
+    const shortName = ((animal.name && animal.name.split(' ')[1]) || animal.name || 'PET').toUpperCase();
+    const wildTag = sp === 'dragon' ? '🐉 RARE DRAGON! ADOPT!' : `${animal.emoji || '🐾'} ADOPT ${shortName}!`;
+    drawPropLabel(ctx, wildTag, topY, Math.max(size, 44), '#db2777', '#ffffff');
   }
 
   ctx.restore();
@@ -991,7 +1200,21 @@ function drawProjectile(ctx, x, y, size, proj, time) {
   ctx.strokeStyle = '#020617';
   ctx.lineWidth = Math.max(2.2, r * 0.15);
 
-  if (proj.kind === 'plasma') {
+  if (proj.kind === 'pet_shot') {
+    // Sparkling Star-Bolt Fired by Your Friendly Animal Companions!
+    ctx.rotate(time * 18);
+    ctx.fillStyle = proj.color || '#38bdf8';
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const rr = i % 2 === 0 ? r * 1.2 : r * 0.55;
+      const a = (i * Math.PI) / 4;
+      if (i === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    }
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.38, 0, Math.PI * 2); ctx.fill();
+  } else if (proj.kind === 'plasma') {
     ctx.fillStyle = 'rgba(56, 189, 248, 0.45)';
     ctx.beginPath(); ctx.arc(0, 0, r * 1.35, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#38bdf8';
@@ -1004,7 +1227,6 @@ function drawProjectile(ctx, x, y, size, proj, time) {
     ctx.fillStyle = '#fef08a';
     ctx.beginPath(); ctx.arc(0, 0, r * 0.36, 0, Math.PI * 2); ctx.fill();
   } else if (proj.kind === 'rocket') {
-    // Screaming Red/Yellow Mega Rocket + fiery thruster glow!
     ctx.fillStyle = 'rgba(249, 115, 22, 0.55)';
     ctx.beginPath(); ctx.arc(0, 0, r * 1.55, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#ef4444';
@@ -1019,7 +1241,6 @@ function drawProjectile(ctx, x, y, size, proj, time) {
     ctx.fillStyle = '#ffffff';
     ctx.beginPath(); ctx.arc(0, 0, r * 0.3, 0, Math.PI * 2); ctx.fill();
   } else if (proj.kind === 'saw') {
-    // Spinning Neon Cyan Buzz-Saw Disc!
     ctx.rotate(time * 28);
     ctx.fillStyle = '#22d3ee';
     ctx.beginPath();
@@ -1048,7 +1269,6 @@ function drawProjectile(ctx, x, y, size, proj, time) {
     ctx.fillStyle = Math.floor(time * 18) % 2 === 0 ? '#ef4444' : '#facc15';
     ctx.beginPath(); ctx.arc(0, 0, r * sc * 0.48, 0, Math.PI * 2); ctx.fill();
   } else if (proj.kind === 'bfg') {
-    // Massive Glowing Green-Gold BFG-Nova Plasma Orb!
     const pulse = 1 + Math.sin(time * 24) * 0.14;
     ctx.fillStyle = 'rgba(74, 222, 128, 0.45)';
     ctx.beginPath(); ctx.arc(0, 0, r * 2.2 * pulse, 0, Math.PI * 2); ctx.fill();
@@ -1056,7 +1276,6 @@ function drawProjectile(ctx, x, y, size, proj, time) {
     ctx.beginPath(); ctx.arc(0, 0, r * 1.45 * pulse, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#fef08a';
     ctx.beginPath(); ctx.arc(0, 0, r * 0.85, 0, Math.PI * 2); ctx.fill();
-    // Crackling BFG arcs
     ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(2, r * 0.12);
     for (let k = 0; k < 4; k++) {
       const a = time * 12 + (k * Math.PI) / 2;
@@ -1066,7 +1285,6 @@ function drawProjectile(ctx, x, y, size, proj, time) {
       ctx.stroke();
     }
   } else if (proj.kind === 'mortar') {
-    // Chunky Glowing Cannon-Bot Plasma Mortar Orb (Parryable with R-Click/X for huge counter-blast!)
     ctx.rotate(time * 12);
     const pulse = 1 + Math.sin(time * 22) * 0.12;
     ctx.fillStyle = proj.parried ? 'rgba(56, 189, 248, 0.55)' : 'rgba(249, 115, 22, 0.55)';
@@ -1088,11 +1306,14 @@ function drawProjectile(ctx, x, y, size, proj, time) {
     ctx.fillStyle = '#ffffff';
     ctx.beginPath(); ctx.arc(-r * 0.2, -r * 0.2, r * 0.28, 0, Math.PI * 2); ctx.fill();
   } else {
-    // Enemy Crimson Plasma Bolt (turns electric cyan when PARRIED!)
+    // Slow glowing enemy plasma orb (turns electric cyan when KICK-BOUNCED back!)
+    const pulse = 1 + Math.sin(time * 16) * 0.1;
+    ctx.fillStyle = proj.parried ? 'rgba(56, 189, 248, 0.45)' : 'rgba(239, 68, 68, 0.45)';
+    ctx.beginPath(); ctx.arc(0, 0, r * 1.38 * pulse, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = proj.parried ? '#38bdf8' : '#ef4444';
-    ctx.beginPath(); ctx.arc(0, 0, r * 0.95, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.98, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#fef08a';
-    ctx.beginPath(); ctx.arc(0, 0, r * 0.45, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.48, 0, Math.PI * 2); ctx.fill();
   }
 
   ctx.restore();
@@ -1324,6 +1545,7 @@ window.CartoonArt = {
   buildWallTextures,
   drawCartoonEnemy,
   drawBlockyCritter,
+  drawAnimalCompanion,
   drawCartoonProp,
   drawProjectile,
   drawShockwave,

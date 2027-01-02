@@ -312,6 +312,42 @@ class CartoonAudio {
     });
   }
 
+  playAdoptPet() {
+    // Happy bouncy pet-befriended melody!
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+      this.playTone(f, f * 1.04, 0.14, 'triangle', 0.14, i * 0.065);
+    });
+  }
+
+  playPetUpgrade() {
+    // Sparkling companion level-up chime!
+    [659.25, 830.6, 987.77, 1318.5].forEach((f, i) => {
+      this.playTone(f, f * 1.05, 0.15, 'sine', 0.14, i * 0.055);
+    });
+  }
+
+  playPackExpand() {
+    // Backpack slot expanded fanfare!
+    [587.33, 739.99, 880, 1174.66].forEach((f, i) => {
+      this.playTone(f, f * 1.03, 0.16, 'triangle', 0.14, i * 0.06);
+    });
+  }
+
+  playChestOpen() {
+    // Classic surprise treasure chest pop!
+    [392, 493.88, 587.33, 783.99, 1046.5].forEach((f, i) => {
+      this.playTone(f, f * 1.02, 0.14, 'triangle', 0.13, i * 0.055);
+    });
+  }
+
+  playPetShot(species) {
+    if (species === 'pup') this.playTone(620, 880, 0.07, 'triangle', 0.07);
+    else if (species === 'dragon') this.playTone(260, 140, 0.11, 'sawtooth', 0.07);
+    else if (species === 'panda') this.playTone(210, 110, 0.1, 'square', 0.07);
+    else if (species === 'owl') this.playTone(980, 1320, 0.08, 'sine', 0.065);
+    else this.playTone(540, 760, 0.08, 'triangle', 0.065);
+  }
+
   playVictory() {
     const melody = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5, 1318.5, 1567.98];
     melody.forEach((f, i) => {

@@ -1,5 +1,6 @@
-// TOON BOOM! 3D v8 — Adversarial-Hardened High-Octane Action Cartoon Arena FPS
-// 8 Unlocked Blasters, 3D Railgun/BFG Lightning Beams, Explosion Shockwaves, Directional Hit-Arcs, Telegraphed Parries & Sub-Stepped Physics!
+// TOON BOOM! 3D v10 — Guided Open-World Cartoon Adventure Blaster & Animal Companion Pet Pack!
+// 25% Monsters, Slow Dodgeable Projectiles (except Boss!), Big Rotating Guide Arrow + Map Trail,
+// Mystery Chests, Secret Walk-Through Waterfalls & 6 Befriendable Upgradeable Animal Companions (Pack 1->5, Lv.1->5)!
 (() => {
   const canvas = document.getElementById('game-canvas');
   const ctx = canvas.getContext('2d');
@@ -26,7 +27,7 @@
 
   const audio = new window.CartoonAudio();
   const textures = window.CartoonArt.buildWallTextures();
-  const { WEAPONS, STAGES } = window.GAME_DATA;
+  const { WEAPONS, PET_SPECIES, STAGES } = window.GAME_DATA;
 
   // DOM Elements
   const hud = document.getElementById('hud');
@@ -40,6 +41,12 @@
   const layerBadge = document.getElementById('layer-badge');
   const objectiveText = document.getElementById('objective-text');
   const compassRow = document.getElementById('compass-row');
+  const guideArrowWrap = document.getElementById('guide-arrow-wrap');
+  const guideArrowSvg = document.getElementById('guide-arrow-svg');
+  const guideArrowText = document.getElementById('guide-arrow-text');
+  const petPackTitle = document.getElementById('pet-pack-title');
+  const petSlotsEl = document.getElementById('pet-slots');
+  const petPromptEl = document.getElementById('pet-prompt');
   const mascotBubble = document.getElementById('mascot-bubble');
   const mascotText = document.getElementById('mascot-text');
   const bossBarWrap = document.getElementById('boss-bar-wrap');
@@ -54,7 +61,7 @@
   const freezeVal = document.getElementById('freeze-val');
   const scoreVal = document.getElementById('score-val');
   const cheeredVal = document.getElementById('cheered-val');
-  const crittersVal = document.getElementById('critters-val');
+  const chestsVal = document.getElementById('chests-val');
   const secretsVal = document.getElementById('secrets-val');
   const skillshotFeed = document.getElementById('skillshot-feed');
   const chkShake = document.getElementById('chk-shake');
@@ -121,6 +128,21 @@
   let waterfallDiscovered = false;
   let coachFlags = {};
   let screenShakeEnabled = chkShake ? chkShake.checked : true;
+
+  // Pet Pack Companion State (Persists across Stages 1->2->3 & Sky Lifts!)
+  let maxPets = 1;
+  let pets = [];
+  let pendingPetBonusLevel = 0;
+  let nextPetId = 1;
+  let stageStartMaxPets = 1;
+  let stageStartPets = [];
+  let stageStartPendingPetLevel = 0;
+  let nearbyWildAnimal = null;
+
+  // Guided Walkthrough Arrow State
+  let guideTarget = null;
+  let guideMode = 'bot';
+  let guideArrowDeg = 0;
 
   let score = 0;
   let stageStartScore = 0;
@@ -227,6 +249,23 @@
     return { found, total };
   }
 
+  function getChestCounts() {
+    let opened = 0;
+    let total = 0;
+    for (const l of layersState) {
+      for (const ch of (l.chests || [])) {
+        total++;
+        if (ch.opened) opened++;
+      }
+    }
+    return { opened, total };
+  }
+
+  function isInsideWaterfallZone(pt, L) {
+    const wz = L && L.waterfallZone;
+    return Boolean(wz && pt.x >= wz.minX && pt.x <= wz.maxX && pt.y >= wz.minY && pt.y <= wz.maxY);
+  }
+
   function getTile(mx, my, lIdx = layerIndex) {
     const m = layersState[lIdx].map;
     const gx = Math.floor(mx);
@@ -235,7 +274,7 @@
     return m[gy][gx];
   }
 
-  // Solid wall check for Player, Projectiles, Railgun & Barrels (Waterfall tile 16 is WALK-THROUGH!)
+  // Solid wall check for Player, Pets, Projectiles, Railgun & Barrels (Waterfall tile 16 is WALK-THROUGH!)
   function isWall(mx, my, lIdx = layerIndex) {
     const t = getTile(mx, my, lIdx);
     return t !== 0 && t !== 16;
@@ -292,6 +331,341 @@
     buildWeaponsBar();
   }
 
+  // ===== ANIMAL COMPANION PET PACK SYSTEM (Start 1 -> Expand to 5 + Upgrade Lv.1 -> Lv.5!) =====
+  function updatePetHud() {
+    if (petPackTitle) {
+      petPackTitle.textContent = `🐾 PACK ${pets.length}/${maxPets}`;
+    }
+    if (!petSlotsEl) return;
+    const compact = maxPets >= 4;
+    let html = '';
+    for (let i = 0; i < maxPets; i++) {
+      const pet = pets[i];
+      if (pet) {
+        const spec = PET_SPECIES[pet.species] || PET_SPECIES.pup;
+        const crown = pet.level >= 3 ? '👑' : '';
+        const lbl = compact ? `${pet.emoji}${crown}L${pet.level}` : `${pet.emoji}${crown} Lv.${pet.level}`;
+        html += `<span class="pet-chip${pet.level >= 3 ? ' crowned' : ''}" title="${spec.name} (Lv.${pet.level}/5) — ${spec.desc}">${lbl}</span>`;
+      } else {
+        html += `<span class="pet-slot-empty" title="Open Pet Slot! Walk up to a wild animal to adopt it!">+</span>`;
+      }
+    }
+    petSlotsEl.innerHTML = html;
+  }
+
+  function placePetsNearPlayer(targetLayer = layerIndex) {
+    const slotAngles = [-0.95, 0.95, -1.65, 1.65, 2.55];
+    pets.forEach((p, idx) => {
+      p.layer = targetLayer;
+      p.shootTimer = Math.max(p.shootTimer || 0, 0.45);
+      const ang = player.angle + (slotAngles[idx] ?? (Math.PI + idx * 0.5));
+      let placed = false;
+      for (const dist of [1.45, 0.95, 0.5]) {
+        const tx = player.x + Math.cos(ang) * dist;
+        const ty = player.y + Math.sin(ang) * dist;
+        if (!isWall(tx, ty, targetLayer)) {
+          p.x = tx;
+          p.y = ty;
+          placed = true;
+          break;
+        }
+      }
+      if (!placed) {
+        p.x = player.x;
+        p.y = player.y;
+      }
+    });
+  }
+
+  function adoptAnimal(wild, swapIndex = -1) {
+    if (!wild || wild.tamed) return;
+    const spec = PET_SPECIES[wild.species] || PET_SPECIES.pup;
+    const L = curLayer();
+
+    if (swapIndex >= 0 && swapIndex < pets.length) {
+      const oldPet = pets[swapIndex];
+      const oldSpec = PET_SPECIES[oldPet.species] || PET_SPECIES.pup;
+      const keptLevel = Math.max(1, Math.min(5, Math.max(wild.level || 1, oldPet.level || 1)));
+      const swapBonus = wild.wasSwappedBefore ? 0 : 100;
+
+      // Release replaced pet gently back as a friendly wild animal right nearby (marked so swapping can't farm infinite points!)
+      L.wildAnimals.push({
+        ...oldSpec,
+        species: oldPet.species,
+        tamed: false,
+        wasSwappedBefore: true,
+        level: 1,
+        x: wild.x,
+        y: wild.y,
+        homeX: wild.x,
+        homeY: wild.y,
+        inWaterfallCove: isInsideWaterfallZone(wild, L),
+        bobOffset: Math.random() * 6,
+        wanderAngle: Math.random() * Math.PI * 2,
+        wanderTimer: 1.5,
+        swapCooldown: 2.2,
+      });
+
+      wild.tamed = true;
+      pets[swapIndex] = {
+        id: nextPetId++,
+        species: wild.species,
+        name: spec.name,
+        emoji: spec.emoji,
+        level: keptLevel,
+        x: wild.x,
+        y: wild.y,
+        layer: layerIndex,
+        bobOffset: wild.bobOffset || Math.random() * 6,
+        shootTimer: 0.4,
+        tamed: true,
+      };
+      audio.playAdoptPet();
+      spawnShockwave(wild.x, wild.y, 1.5, '#f472b6', 0.36);
+      spawnParticles(wild.x, wild.y, ['#f472b6', '#facc15', '#38bdf8', '#ffffff'], 28);
+      spawnFloatText(wild.x, wild.y, `🐾 ${spec.emoji} SWAPPED! (Lv.${keptLevel})`, '#f472b6');
+      showToast(`🔄 SWAPPED! ${spec.emoji} ${spec.name} (Lv.${keptLevel}) JOINED YOUR PACK!`, 3.0);
+      pushSkillshot(swapBonus > 0 ? `🐾 ${spec.emoji} ${spec.name.toUpperCase()}! +100` : `🔄 ${spec.emoji} ${spec.name.toUpperCase()}!`, swapBonus, 'secret');
+      nearbyWildAnimal = null;
+      if (petPromptEl) petPromptEl.classList.add('hidden');
+      updateHud();
+      return;
+    }
+
+    if (pets.length >= maxPets) return;
+    wild.tamed = true;
+    const startLvl = Math.min(5, (wild.level || 1) + pendingPetBonusLevel);
+    pendingPetBonusLevel = 0;
+
+    pets.push({
+      id: nextPetId++,
+      species: wild.species,
+      name: spec.name,
+      emoji: spec.emoji,
+      level: startLvl,
+      x: wild.x,
+      y: wild.y,
+      layer: layerIndex,
+      bobOffset: wild.bobOffset || Math.random() * 6,
+      shootTimer: 0.35,
+      tamed: true,
+    });
+
+    audio.playAdoptPet();
+    spawnShockwave(wild.x, wild.y, 1.6, '#4ade80', 0.38);
+    spawnParticles(wild.x, wild.y, ['#4ade80', '#f472b6', '#facc15', '#ffffff'], 32);
+    spawnFloatText(wild.x, wild.y, `🐾 ${spec.emoji} ${spec.name.toUpperCase()}!`, '#4ade80');
+    showToast(`🐾 ${spec.emoji} ${spec.name} JOINED YOUR PACK! (${pets.length}/${maxPets})`, 3.2);
+    pushSkillshot(`🐾 NEW PET: ${spec.name.toUpperCase()}! +150`, 150, 'secret');
+
+    if (!coachFlags.firstPet) {
+      coachFlags.firstPet = true;
+      showMascot(`🐾 AWESOME! ${spec.emoji} ${spec.name} follows you and blasts bots alongside you! Open 🎁 Mystery Chests & loot drops for 🎒 Pack +1 (up to 5!) & 🍖 Pet Level-Ups!`, 6.8);
+    } else if (wild.species === 'dragon') {
+      showMascot('🐉 WHOA! You adopted a RARE MINI DRAGON! It breathes blazing twin fireballs at bots!', 6.0);
+    }
+    updateHud();
+  }
+
+  function swapNearestWildAnimal() {
+    if (!nearbyWildAnimal || nearbyWildAnimal.tamed || pets.length < maxPets) return;
+    // Prefer replacing a duplicate species first so kids can collect maximum variety; else oldest slot 0
+    let swapIdx = 0;
+    const counts = {};
+    pets.forEach((p) => { counts[p.species] = (counts[p.species] || 0) + 1; });
+    const dupIdx = pets.findIndex((p) => counts[p.species] > 1 && p.species !== nearbyWildAnimal.species);
+    if (dupIdx >= 0) {
+      swapIdx = dupIdx;
+    } else {
+      const diffIdx = pets.findIndex((p) => p.species !== nearbyWildAnimal.species);
+      if (diffIdx >= 0) swapIdx = diffIdx;
+    }
+    adoptAnimal(nearbyWildAnimal, swapIdx);
+  }
+
+  function openMysteryChest(ch) {
+    if (!ch || ch.opened) return;
+    ch.opened = true;
+    score += 150;
+    audio.playChestOpen();
+    spawnShockwave(ch.x, ch.y, 1.9, '#facc15', 0.42);
+    spawnParticles(ch.x, ch.y, ['#facc15', '#ec4899', '#38bdf8', '#4ade80', '#ffffff'], 42);
+    spawnFloatText(ch.x, ch.y, '🎁 MYSTERY CHEST!', '#facc15');
+    pushSkillshot('🎁 MYSTERY CHEST! +150', 0, 'secret');
+
+    const angToPlayer = Math.atan2(player.y - ch.y, player.x - ch.x);
+    const rx = ch.x + Math.cos(angToPlayer) * 0.72;
+    const ry = ch.y + Math.sin(angToPlayer) * 0.72;
+    const rewardKind = ch.reward === 'pack_up' && maxPets >= 5 ? 'pet_upgrade' : (ch.reward || 'pet_upgrade');
+    // Brief 0.48s pickupDelay lets kids watch the treasure visibly bounce out of the chest before collecting!
+    spawnRandomDrop(rx, ry, layerIndex, rewardKind, true, 0.48);
+    const bx = ch.x + Math.cos(angToPlayer + 0.9) * 0.78;
+    const by = ch.y + Math.sin(angToPlayer + 0.9) * 0.78;
+    spawnRandomDrop(bx, by, layerIndex, player.hp <= 4 ? 'hp_cell' : 'mega_star', true, 0.48);
+
+    showToast(
+      rewardKind === 'pack_up'
+        ? '🎁 MYSTERY CHEST OPENED! GRAB THE 🎒 PACK +1 INSIDE!'
+        : '🎁 MYSTERY CHEST OPENED! GRAB THE 🍖 PET UPGRADE INSIDE!',
+      3.4
+    );
+    updateHud();
+  }
+
+  function updatePets(dt) {
+    const L = curLayer();
+    nearbyWildAnimal = null;
+    let bestWildDist = 1.65;
+
+    // 1. Update friendly wild animals wandering around open areas & Waterfall Grottos!
+    for (const w of (L.wildAnimals || [])) {
+      if (w.tamed) continue;
+      if (w.swapCooldown > 0) w.swapCooldown = Math.max(0, w.swapCooldown - dt);
+      w.wanderTimer -= dt;
+      if (w.wanderTimer <= 0) {
+        const distHome = Math.hypot(w.x - w.homeX, w.y - w.homeY);
+        if (distHome > 1.8) {
+          w.wanderAngle = Math.atan2(w.homeY - w.y, w.homeX - w.x) + (Math.random() - 0.5) * 0.5;
+        } else {
+          w.wanderAngle += (Math.random() - 0.5) * 2.2;
+        }
+        w.wanderTimer = 1.2 + Math.random() * 1.8;
+      }
+      const wSpd = 0.95;
+      const nx = w.x + Math.cos(w.wanderAngle) * wSpd * dt;
+      const ny = w.y + Math.sin(w.wanderAngle) * wSpd * dt;
+      const stayInCove = !w.inWaterfallCove || isInsideWaterfallZone({ x: nx, y: ny }, L);
+      if (stayInCove && !isEnemyWall(nx + Math.sign(Math.cos(w.wanderAngle)) * 0.3, w.y, layerIndex)) w.x = nx;
+      else w.wanderAngle += Math.PI * 0.7;
+      if (stayInCove && !isEnemyWall(w.x, ny + Math.sign(Math.sin(w.wanderAngle)) * 0.3, layerIndex)) w.y = ny;
+      else w.wanderAngle += Math.PI * 0.7;
+
+      // Never leak Waterfall Cove animals' adoption or [F] prompt through the waterfall wall before discovery!
+      if (w.inWaterfallCove && !waterfallDiscovered) continue;
+
+      const dPlayer = Math.hypot(w.x - player.x, w.y - player.y);
+      if (dPlayer < 1.32 && pets.length < maxPets && (w.swapCooldown || 0) <= 0) {
+        adoptAnimal(w);
+        continue;
+      }
+      if (dPlayer < bestWildDist && pets.length >= maxPets && (w.swapCooldown || 0) <= 0) {
+        bestWildDist = dPlayer;
+        nearbyWildAnimal = w;
+      }
+    }
+
+    if (petPromptEl) {
+      if (nearbyWildAnimal) {
+        const extra = maxPets < 5 ? ' or grab 🎒 Pack +1!' : ' (5/5 MAX)!';
+        petPromptEl.textContent = `🐾 Pack Full (${pets.length}/${maxPets})! Press [F] to swap for ${nearbyWildAnimal.emoji} ${nearbyWildAnimal.name} (keeps Lv!)${extra}`;
+        petPromptEl.classList.remove('hidden');
+      } else {
+        petPromptEl.classList.add('hidden');
+      }
+    }
+
+    // 2. Update adopted Animal Companions: follow flanks & actively blast enemies alongside you!
+    const slotAngles = [-0.88, 0.88, -1.58, 1.58, 2.55];
+    const slotDists = [1.8, 1.8, 2.15, 2.15, 2.25];
+    pets.forEach((p, idx) => {
+      p.layer = layerIndex;
+      const spec = PET_SPECIES[p.species] || PET_SPECIES.pup;
+      const desiredAng = player.angle + (slotAngles[idx] ?? (Math.PI + idx * 0.5));
+      const desiredDist = slotDists[idx] ?? 2.1;
+      const targetX = player.x + Math.cos(desiredAng) * desiredDist;
+      const targetY = player.y + Math.sin(desiredAng) * desiredDist;
+
+      const distToPlayer = Math.hypot(player.x - p.x, player.y - p.y);
+      if (distToPlayer > 7.5) {
+        // Loyal catch-up warp so pets never get lost behind walls!
+        const safeX = player.x + Math.cos(desiredAng) * 1.1;
+        const safeY = player.y + Math.sin(desiredAng) * 1.1;
+        p.x = !isWall(safeX, safeY) ? safeX : player.x;
+        p.y = !isWall(safeX, safeY) ? safeY : player.y;
+        spawnParticles(p.x, p.y, ['#4ade80', '#38bdf8', '#ffffff'], 10);
+      } else {
+        let vx = 0;
+        let vy = 0;
+        const tx = targetX - p.x;
+        const ty = targetY - p.y;
+        const td = Math.hypot(tx, ty);
+        if (td > 0.35) {
+          const followSpd = Math.min(spec.speed * 1.3, td * 3.8);
+          vx += (tx / td) * followSpd;
+          vy += (ty / td) * followSpd;
+        }
+        // Personal-space cushion so loyal pets never crowd right into your face/crosshair!
+        if (distToPlayer < 1.15 && distToPlayer > 0.01) {
+          const push = (1.15 - distToPlayer) * 4.5;
+          vx += ((p.x - player.x) / distToPlayer) * push;
+          vy += ((p.y - player.y) / distToPlayer) * push;
+        }
+        // Soft separation from sibling pets
+        for (const other of pets) {
+          if (other === p) continue;
+          const ox = p.x - other.x;
+          const oy = p.y - other.y;
+          const od = Math.hypot(ox, oy);
+          if (od > 0.001 && od < 0.8) {
+            vx += (ox / od) * 2.2;
+            vy += (oy / od) * 2.2;
+          }
+        }
+        const mx = vx * dt;
+        const my = vy * dt;
+        const pad = 0.25;
+        if (!isWall(p.x + mx + Math.sign(mx) * pad, p.y)) p.x += mx;
+        if (!isWall(p.x, p.y + my + Math.sign(my) * pad)) p.y += my;
+      }
+
+      // Companion Combat AI: lock onto nearest visible bot (waterfall blocks LOS fairly!) and shoot friendly bolts!
+      if (p.shootTimer > 0) p.shootTimer = Math.max(0, p.shootTimer - dt);
+      if (p.shootTimer <= 0 && actionGraceTimer <= 0) {
+        const effRange = spec.range + (p.level - 1) * 0.85;
+        let bestEnemy = null;
+        let bestDist = effRange;
+        for (const e of enemies) {
+          if (e.cheered || e.layer !== layerIndex) continue;
+          const ed = Math.hypot(e.x - p.x, e.y - p.y);
+          if (ed < bestDist && hasLineOfSight(p.x, p.y, e.x, e.y, layerIndex, true)) {
+            bestDist = ed;
+            bestEnemy = e;
+          }
+        }
+        if (bestEnemy) {
+          const dmg = Math.round(spec.damage * (1 + (p.level - 1) * 0.38));
+          const cd = spec.cooldown * Math.pow(0.86, p.level - 1);
+          p.shootTimer = cd;
+          const aim = Math.atan2(bestEnemy.y - p.y, bestEnemy.x - p.x);
+          audio.playPetShot(p.species);
+
+          const offsets = spec.twin ? [-0.07, 0.07] : [0];
+          for (const off of offsets) {
+            const ang = aim + off;
+            projectiles.push({
+              fromPlayer: true,
+              isPetShot: true,
+              kind: 'pet_shot',
+              color: spec.projColor,
+              x: p.x + Math.cos(ang) * 0.32,
+              y: p.y + Math.sin(ang) * 0.32,
+              z: 0,
+              vz: 0,
+              vx: Math.cos(ang) * spec.projSpeed,
+              vy: Math.sin(ang) * spec.projSpeed,
+              damage: dmg,
+              knockback: spec.knockback || 0.3,
+              word: `${p.emoji} ZAP!`,
+              bouncesLeft: spec.bounces || 0,
+              bouncesDone: 0,
+              life: 2.2,
+            });
+          }
+        }
+      }
+    });
+  }
+
   function getMainBots() {
     return enemies.filter((e) => !e.isCritter && !e.isSummon);
   }
@@ -315,7 +689,7 @@
       critterAggro: false,
       wanderAngle: Math.random() * Math.PI * 2,
       wanderTimer: 1.2 + Math.random() * 2.0,
-      leapTimer: 2.2 + Math.random() * 1.4,
+      leapTimer: 2.4 + Math.random() * 1.4,
       leapAir: 0,
       sneezeWindup: 0,
       sneezeCooldown: 0,
@@ -329,56 +703,45 @@
       dizzyTimer: 0,
       stunResist: 0,
       wanderDir: (Math.random() < 0.5 ? 1 : -1),
-      shootTimer: 1.5 + Math.random() * 1.6,
+      shootTimer: e.isBoss ? 1.5 : (2.0 + Math.random() * 1.6),
       quips: e.isBoss
         ? ['SYSTEM ERROR!', 'MY ARMOR!', 'POWER SURGE!', 'WARNING!', 'OVERLOAD!']
-        : e.isCritter
-          ? ['RAWR!', 'CRUNCH!', 'BZZZT!', 'KA-BOOM!']
-          : ['ZAP!', 'CRACK!', 'SHORT-CIRCUIT!', 'CLANG!'],
+        : ['ZAP!', 'CRACK!', 'SHORT-CIRCUIT!', 'CLANG!'],
     };
   }
 
   function getSmartHint() {
-    if (!portal) return 'Blast the bots and grab random glowing loot drops!';
+    if (!portal) return 'Follow the Big Arrow, adopt Animal Companions, and explore for surprises!';
     if (portal.unlocked) {
       return layerIndex === portal.layer
-        ? '🏁 ALL BOTS CLEARED! Follow the Gold Arrow on your Big Map to step into the swirling Exit Portal!'
-        : '🔽 ALL BOTS CLEARED! Ride the glowing Purple Lift back down to Floor 1, then step into the Exit Portal!';
+        ? '🏁 ALL BOTS CLEARED! Follow the Big Green/Gold Arrow & dashed trail on your Big Map to step into the Exit Portal — or keep exploring Chests & Waterfalls first!'
+        : '🔽 ALL BOTS CLEARED! Follow the Big Purple Arrow to ride the Purple Lift back down to Floor 1, then step into the Exit Portal!';
+    }
+    if (pets.length === 0) {
+      return '🐾 PET TIP: Walk right up to any glowing Wild Animal (pink diamond on your Big Map) to adopt it! It will follow you & shoot bots alongside you!';
     }
     const remHere = enemies.filter((e) => !e.isCritter && !e.isSummon && !e.cheered && e.layer === layerIndex).length;
     const otherLayer = layerIndex === 0 ? 1 : 0;
     const remOther = enemies.filter((e) => !e.isCritter && !e.isSummon && !e.cheered && e.layer === otherLayer).length;
     if (remHere === 0 && remOther > 0) {
       return otherLayer === 1
-        ? `🔼 FLOOR 1 CLEAR! Follow the Blue Diamond on your Big Map to the glowing BLUE LIFT to reach Floor 2 (${remOther} Bots left)!`
-        : `🔽 SKY DECK CLEAR! Take the glowing PURPLE LIFT back down to Floor 1 (${remOther} Bots left)!`;
+        ? `🔼 FLOOR 1 CLEAR! Follow the Big Cyan Arrow to the glowing BLUE LIFT to reach Floor 2 (${remOther} Bots left & a Sky Chest)!`
+        : `🔽 SKY DECK CLEAR! Follow the Big Purple Arrow to ride the PURPLE LIFT back down to Floor 1 (${remOther} Bots left)!`;
+    }
+    const ch = getChestCounts();
+    if (ch.opened < ch.total) {
+      return `🎁 EXPLORE TIP: Look for glowing gold 🎁 Mystery Chests (${ch.opened}/${ch.total} opened) & the Shimmering Blue Waterfall for 🎒 Pack +1 (up to 5 pets!) & 🍖 Pet Level-Ups!`;
     }
     if (!waterfallDiscovered) {
-      return '🌊 SECRET TREASURE TIP: Look for a shimmering Blue Waterfall wall on Floor 1 — walk straight through it for hidden Freeze Orbs & a Secret Star!';
+      return '🌊 SECRET TREASURE TIP: Look for a Shimmering Blue Waterfall wall on Floor 1 — walk straight through it for hidden loot, rare Dragons & a Secret Star!';
     }
-    return '💡 PRO TIP: When a bot flashes yellow, press Right-Click or X to Rocket-Kick its shot right back — or shoot Red Barrels to blast groups!';
+    return '💡 PRO TIP: Bot shots move slow so you can dodge OR press Right-Click / X to Rocket-Kick them right back while your Pet Pack blasts away!';
   }
 
+  // v10: Keep 25% monster pacing — NO surprise mid-stage reinforcement dumps!
+  // (Optional +3 bonus bots only spawn at stage start if player checks "Extra Challenge".)
   function checkReinforcements() {
-    if (reinforcementsSpawned || !stage.reinforcements || !stage.reinforcements.length) return;
-    const bots = getMainBots();
-    const kod = bots.filter((b) => b.cheered).length;
-    if (kod >= Math.ceil(bots.length * 0.5)) {
-      reinforcementsSpawned = true;
-      audio.playWaveAlert();
-      showToast('⚠️ MORE MONSTERS DROPPED IN ON FLOOR 1!', 2.8);
-      stage.reinforcements.forEach((re, ri) => {
-        const spawned = makeRuntimeEnemy(re, enemies.length + ri);
-        spawned.critterAggro = Boolean(re.isCritter);
-        enemies.push(spawned);
-        if (spawned.layer === layerIndex) {
-          spawnShockwave(spawned.x, spawned.y, 1.3, '#38bdf8', 0.35);
-          spawnParticles(spawned.x, spawned.y, ['#38bdf8', '#facc15', '#ef4444', '#ffffff'], 24);
-          spawnFloatText(spawned.x, spawned.y, '⚡ DROP POD!', '#38bdf8');
-        }
-      });
-      updateHud();
-    }
+    return;
   }
 
   function checkPortalUnlock(triggerEnemy) {
@@ -389,13 +752,13 @@
       portal.unlocked = true;
       audio.playGateOpen();
       if (triggerEnemy && triggerEnemy.isBoss) {
-        showMascot('🏆 OVERLORD MEGA-BOT SCRAPPED! Follow the Gold Arrow on your Big Map to the Exit Portal!', 6.5);
+        showMascot('🏆 OVERLORD MEGA-BOT SCRAPPED! Follow the Big Arrow to the Gold Exit Portal to celebrate victory!', 6.5);
       } else if (layerIndex === 1) {
-        showMascot('🎉 ALL BOTS CLEARED! Ride the Purple Lift back down to Floor 1 & jump into the Gold Exit Portal!', 6.5);
+        showMascot('🎉 ALL BOTS CLEARED! Follow the Big Purple Arrow to the Lift, then walk into the Gold Exit Portal (your Pets come with you)!', 6.5);
       } else {
-        showMascot('🎉 ALL BOTS CLEARED! Follow the Gold Arrow on your Big Map to the glowing Exit Portal!', 6.5);
+        showMascot('🎉 ALL BOTS CLEARED! Follow the Big Arrow to the Gold Exit Portal — or grab any last Mystery Chests & Pets first!', 6.5);
       }
-      showToast('🏁 EXIT PORTAL OPEN! STEP IN TO WIN!', 3.2);
+      showToast('🏁 EXIT PORTAL OPEN! FOLLOW THE BIG ARROW!', 3.2);
       return;
     }
 
@@ -404,12 +767,12 @@
     const remFloor2 = remainingRequired.filter((e) => e.layer === 1).length;
     if (layerIndex === 0 && remFloor1 === 0 && remFloor2 > 0 && !coachFlags.floor1Clear) {
       coachFlags.floor1Clear = true;
-      showToast('🔼 FLOOR 1 CLEAR! RIDE THE BLUE LIFT TO FLOOR 2!', 3.4);
-      showMascot(`🔼 Awesome! Floor 1 is clear! Follow the Cyan Diamond on your Big Map to the glowing BLUE LIFT to blast ${remFloor2} rooftop bots!`, 6.5);
+      showToast('🔼 FLOOR 1 CLEAR! FOLLOW THE ARROW TO THE BLUE LIFT!', 3.4);
+      showMascot(`🔼 Awesome! Floor 1 is clear! Follow the Big Cyan Arrow to the glowing BLUE LIFT to visit Floor 2 (${remFloor2} rooftop bots + surprises)!`, 6.5);
     } else if (layerIndex === 1 && remFloor2 === 0 && remFloor1 > 0 && !coachFlags.floor2Clear) {
       coachFlags.floor2Clear = true;
-      showToast('🔽 SKY DECK CLEAR! RIDE THE PURPLE LIFT DOWN!', 3.2);
-      showMascot(`🔽 Roof cleared! Take the glowing PURPLE LIFT back to Floor 1 to finish the last ${remFloor1} bots!`, 6.0);
+      showToast('🔽 SKY DECK CLEAR! FOLLOW THE ARROW TO THE PURPLE LIFT!', 3.2);
+      showMascot(`🔽 Roof cleared! Follow the Big Purple Arrow back down to Floor 1 for the last ${remFloor1} bots!`, 6.0);
     }
   }
 
@@ -424,18 +787,24 @@
     return best;
   }
 
-  function updateCompass() {
-    if (!stage || !compassRow) return;
+  function updateCompass(dt = 0.016) {
+    if (!stage) return;
     let target = null;
     let label = '';
+    let shortLabel = '';
+    let modeTag = 'bot';
 
     if (portal && portal.unlocked) {
       if (layerIndex === portal.layer) {
         target = portal;
-        label = '🏁 Exit Portal';
+        modeTag = 'portal';
+        label = '🏁 GO TO EXIT PORTAL!';
+        shortLabel = '🏁 Exit';
       } else {
         target = nearestTeleporterTo(portal.layer);
-        label = '🔽 Purple Lift';
+        modeTag = 'down';
+        label = '🔽 RIDE PURPLE LIFT DOWN';
+        shortLabel = '🔽 Lift';
       }
     } else {
       const botsHere = enemies.filter((e) => !e.isCritter && !e.isSummon && !e.cheered && e.layer === layerIndex);
@@ -448,19 +817,29 @@
             target = g;
           }
         }
-        label = target.isBoss ? '👑 MEGA-BOT' : '🎯 Bot';
+        modeTag = 'bot';
+        label = target.isBoss ? '👑 OVERLORD MEGA-BOT' : '🎯 NEXT BOT';
+        shortLabel = target.isBoss ? '👑 BOSS' : '🎯 Bot';
       } else {
         const otherLayer = layerIndex === 0 ? 1 : 0;
         const botsOther = enemies.filter((e) => !e.isCritter && !e.isSummon && !e.cheered && e.layer === otherLayer);
         if (botsOther.length > 0) {
           target = nearestTeleporterTo(otherLayer);
-          label = otherLayer === 1 ? `🔼 Blue Lift (${botsOther.length})` : `🔽 Purple Lift (${botsOther.length})`;
+          modeTag = otherLayer === 1 ? 'lift' : 'down';
+          label = otherLayer === 1
+            ? `🔼 RIDE BLUE LIFT TO FLOOR 2 (${botsOther.length})`
+            : `🔽 RIDE PURPLE LIFT TO FLOOR 1 (${botsOther.length})`;
+          shortLabel = otherLayer === 1 ? `🔼 Lift (${botsOther.length})` : `🔽 Lift (${botsOther.length})`;
         }
       }
     }
 
+    guideTarget = target;
+    guideMode = modeTag;
+
     if (!target) {
-      compassRow.textContent = '🧭 Clear!';
+      if (compassRow) compassRow.textContent = '🧭 All Clear!';
+      if (guideArrowText) guideArrowText.textContent = '🎉 STAGE CLEAR!';
       return;
     }
 
@@ -478,7 +857,24 @@
     else if (diff > 0.75) arrow = '➡️';
     else if (diff > 0.26) arrow = '↗️';
 
-    compassRow.textContent = `🧭 ${label} ${arrow} ${dist}m`;
+    if (compassRow) compassRow.textContent = `🧭 ${shortLabel} ${arrow} ${dist}m`;
+
+    // Smooth shortest-angle rotation for Big Top-Center Guided Walkthrough Arrow (zero 360° flip glitch!)
+    const targetDeg = (diff * 180) / Math.PI;
+    let deltaDeg = targetDeg - guideArrowDeg;
+    while (deltaDeg > 180) deltaDeg -= 360;
+    while (deltaDeg < -180) deltaDeg += 360;
+    guideArrowDeg += deltaDeg * Math.min(1, dt * 14);
+
+    if (guideArrowSvg) {
+      guideArrowSvg.style.transform = `rotate(${guideArrowDeg.toFixed(1)}deg)`;
+    }
+    if (guideArrowWrap) {
+      guideArrowWrap.className = `guide-arrow-wrap mode-${modeTag}`;
+    }
+    if (guideArrowText) {
+      guideArrowText.textContent = `${label} · ${dist}m`;
+    }
   }
 
   function updateHud() {
@@ -509,14 +905,17 @@
     const kodCount = primaryBots.filter((e) => e.cheered).length;
     cheeredVal.textContent = `${kodCount}/${primaryBots.length}`;
 
-    const allBeasts = getBeasts();
-    const kodBeasts = allBeasts.filter((c) => c.cheered).length;
-    crittersVal.textContent = `${kodBeasts}/${allBeasts.length}`;
+    if (chestsVal) {
+      const ch = getChestCounts();
+      chestsVal.textContent = `${ch.opened}/${ch.total}`;
+    }
 
     if (secretsVal) {
       const sec = getSecretCounts();
       secretsVal.textContent = `${sec.found}/${sec.total}`;
     }
+
+    updatePetHud();
 
     if (!portal.unlocked) {
       const remAll = primaryBots.filter((e) => !e.cheered);
@@ -533,8 +932,8 @@
       }
     } else {
       objectiveText.textContent = layerIndex === 0
-        ? '🏁 ALL CLEAR! Step into the Gold Exit Portal!'
-        : '🔽 ALL CLEAR! Ride Purple Lift down to the Exit!';
+        ? '🏁 ALL CLEAR! Follow Big Arrow to Gold Exit!'
+        : '🔽 ALL CLEAR! Ride Purple Lift down to Exit!';
     }
 
     const boss = enemies.find((e) => e.isBoss && !e.cheered);
@@ -557,57 +956,99 @@
     freezeTimer = 0;
     waterfallDiscovered = false;
     coachFlags = {};
+    nearbyWildAnimal = null;
+    guideArrowDeg = 0;
+    toastTimer = 0;
+    if (unlockToast) unlockToast.classList.add('hidden');
+    if (petPromptEl) petPromptEl.classList.add('hidden');
     crosshairPopTimer = 0;
     crosshairCritTimer = 0;
     crosshair.classList.remove('hit-pop', 'crit-pop');
     audio.setPaused(false);
 
-    layersState = stage.layers.map((l) => ({
-      name: l.name,
-      horizonRatio: l.horizonRatio,
-      floorA: l.floorA,
-      floorB: l.floorB,
-      waterfallZone: l.waterfallZone ? { ...l.waterfallZone } : null,
-      map: cloneMap(l.map),
-      teleporters: (l.teleporters || []).map((t) => ({ ...t })),
-      jumpPads: (l.jumpPads || []).map((j) => ({ ...j, kind: 'jumppad' })),
-      powerups: (l.powerups || []).map((p) => ({ ...p, collected: false })),
-      drops: [], // Randomized monster loot drops popped on this floor!
-      barrels: (l.barrels || []).map((b) => ({
-        ...b,
-        kind: 'barrel',
-        exploded: false,
-        fuseTimer: 0,
-        chainDepth: 0,
-        slideVx: 0,
-        slideVy: 0,
-        slideTimer: 0,
-      })),
-      pinatas: (l.pinatas || []).map((p) => ({
-        ...p,
-        kind: 'pinata',
-        hp: 2,
-        maxHp: 2,
-        smashed: false,
-        hitFlash: 0,
-      })),
-      secrets: (l.secrets || []).map((s) => ({
-        ...s,
-        kind: 'secret_duck',
-        collected: false,
-      })),
-      scenicProps: (l.scenicProps || []).map((p) => ({ ...p })),
-      cupcakes: (l.cupcakes || []).map((c) => ({ ...c, kind: 'hp_cell', collected: false })),
-    }));
-
-    if (isRetry) {
-      score = stageStartScore;
-    } else {
-      stageStartScore = score;
-    }
+    layersState = stage.layers.map((l) => {
+      const wz = l.waterfallZone ? { ...l.waterfallZone } : null;
+      return {
+        name: l.name,
+        horizonRatio: l.horizonRatio,
+        floorA: l.floorA,
+        floorB: l.floorB,
+        waterfallZone: wz,
+        map: cloneMap(l.map),
+        teleporters: (l.teleporters || []).map((t) => ({ ...t })),
+        jumpPads: (l.jumpPads || []).map((j) => ({ ...j, kind: 'jumppad' })),
+        powerups: (l.powerups || []).map((p) => ({ ...p, collected: false })),
+        drops: [], // Randomized monster & chest loot drops popped on this floor!
+        chests: (l.chests || []).map((ch) => ({
+          ...ch,
+          kind: 'chest',
+          opened: false,
+        })),
+        wildAnimals: (l.wildAnimals || []).map((w, wi) => {
+          const spec = PET_SPECIES[w.species] || PET_SPECIES.pup;
+          const inCove = Boolean(wz && w.x >= wz.minX && w.x <= wz.maxX && w.y >= wz.minY && w.y <= wz.maxY);
+          return {
+            ...spec,
+            species: w.species,
+            x: w.x,
+            y: w.y,
+            homeX: w.x,
+            homeY: w.y,
+            inWaterfallCove: inCove,
+            tamed: false,
+            level: 1,
+            bobOffset: wi * 1.4 + Math.random() * 2,
+            wanderAngle: Math.random() * Math.PI * 2,
+            wanderTimer: 1.2 + Math.random() * 1.5,
+            swapCooldown: 0,
+          };
+        }),
+        barrels: (l.barrels || []).map((b) => ({
+          ...b,
+          kind: 'barrel',
+          exploded: false,
+          fuseTimer: 0,
+          chainDepth: 0,
+          slideVx: 0,
+          slideVy: 0,
+          slideTimer: 0,
+        })),
+        pinatas: (l.pinatas || []).map((p) => ({
+          ...p,
+          kind: 'pinata',
+          hp: 2,
+          maxHp: 2,
+          smashed: false,
+          hitFlash: 0,
+        })),
+        secrets: (l.secrets || []).map((s) => ({
+          ...s,
+          kind: 'secret_duck',
+          collected: false,
+        })),
+        scenicProps: (l.scenicProps || []).map((p) => ({ ...p })),
+        cupcakes: (l.cupcakes || []).map((c) => ({ ...c, kind: 'hp_cell', collected: false })),
+      };
+    });
 
     if (resetWeapons) {
       currentWeaponIdx = 0;
+      maxPets = 1;
+      pets = [];
+      pendingPetBonusLevel = 0;
+      stageStartMaxPets = 1;
+      stageStartPets = [];
+      stageStartPendingPetLevel = 0;
+    } else if (isRetry) {
+      score = stageStartScore;
+      maxPets = stageStartMaxPets;
+      pets = stageStartPets.map((p) => ({ ...p }));
+      pendingPetBonusLevel = stageStartPendingPetLevel;
+    } else {
+      stageStartScore = score;
+      stageStartMaxPets = maxPets;
+      stageStartPets = pets.map((p) => ({ ...p }));
+      stageStartPendingPetLevel = pendingPetBonusLevel;
     }
 
     player.x = stage.startPos.x;
@@ -633,6 +1074,9 @@
     player.launchVx = 0;
     player.launchVy = 0;
     player.strafeRoll = 0;
+
+    // Bring your loyal Pet Pack right alongside you into the new stage!
+    placePetsNearPlayer(0);
 
     equipAnim = 0.6;
     minigunHeat = 0;
@@ -666,8 +1110,8 @@
 
     buildWeaponsBar();
     updateHud();
-    updateCompass();
-    showMascot(stage.mascotIntro, 6.2);
+    updateCompass(1.0);
+    showMascot(stage.mascotIntro, 6.5);
     audio.startMusic(stageIndex, stageIndex === 2);
   }
 
@@ -686,8 +1130,8 @@
     player.warpColor = goingUp ? '#22d3ee' : '#a855f7';
     player.warpLabel = goingUp ? '⬆️ TELEPORTED TO FLOOR 2: SKY DECK!' : '⬇️ TELEPORTED TO FLOOR 1: MAIN ARENA!';
     player.warpSub = goingUp
-      ? '🛡️ Safe Landing Shield ON! Blast Floor 2 bots, then ride the Purple Lift down!'
-      : '🛡️ Safe Landing Shield ON! Check your Big Map for Bots & the Gold Exit!';
+      ? '🛡️ Safe Landing Shield ON! Your Pet Pack warped with you — explore & blast Floor 2!'
+      : '🛡️ Safe Landing Shield ON! Follow the Big Arrow for Bots, Chests & the Gold Exit!';
     player.launchVx = 0;
     player.launchVy = 0;
     player.waterSplash = 0;
@@ -699,6 +1143,9 @@
     shockwaves = [];
     damageArcs = [];
     floatTexts = [];
+
+    // Bring your entire Animal Companion Pet Pack along across the Sky Lift!
+    placePetsNearPlayer(layerIndex);
 
     // Push any enemy within 3.2 tiles of landing pad safely outward so kids never warp into a monster!
     for (const e of enemies) {
@@ -725,60 +1172,66 @@
       showToast(`⬆️ ARRIVED ON ${curLayer().name}!`, 2.6);
       if (!coachFlags.visitedSkyDeck) {
         coachFlags.visitedSkyDeck = true;
-        showMascot('☁️ WELCOME TO FLOOR 2! Blast the rooftop bots up here, then step on the Purple Lift behind you to return to Floor 1!', 6.0);
+        showMascot('☁️ WELCOME TO FLOOR 2! Your Pets warped up too! Explore the Sky Chest, wild animals & bots, then ride the Purple Lift back!', 6.2);
       }
     } else {
       showToast(`⬇️ BACK ON ${curLayer().name}!`, 2.4);
     }
 
     updateHud();
-    updateCompass();
+    updateCompass(1.0);
   }
 
-  // Randomized 5-Type Monster Loot Dropper! (Smart-weighted toward Health when HP is low)
-  function spawnRandomDrop(x, y, lIdx = layerIndex, forcedKind = null) {
+  // Randomized 7-Type Adventure Loot Dropper (includes 🎒 Pack +1, 🍖 Pet Upgrades & 🌟 Mega Stars!)
+  function spawnRandomDrop(x, y, lIdx = layerIndex, forcedKind = null, allowWaterfall = false, pickupDelay = 0) {
     const L = layersState[lIdx];
     if (!L) return;
-    // Cap active ground drops per floor at 16 so the arena stays crisp & performant
+    // Cap active ground drops per floor at 18 so the arena stays crisp & performant
     const activeDrops = L.drops.filter((d) => !d.collected);
-    if (activeDrops.length >= 16) {
+    if (activeDrops.length >= 18) {
       const oldest = activeDrops[0];
       if (oldest) oldest.collected = true;
     }
 
-    // Nudge slightly onto an open non-waterfall tile and away from teleporters
+    const wallFn = allowWaterfall ? isWall : isEnemyWall;
     let dx = x;
     let dy = y;
-    if (isEnemyWall(dx, dy, lIdx)) {
-      const offsets = [[0.45, 0], [-0.45, 0], [0, 0.45], [0, -0.45]];
+    if (wallFn(dx, dy, lIdx)) {
+      const offsets = [[0.45, 0], [-0.45, 0], [0, 0.45], [0, -0.45], [0.45, 0.45], [-0.45, -0.45]];
       for (const [ox, oy] of offsets) {
-        if (!isEnemyWall(x + ox, y + oy, lIdx)) { dx = x + ox; dy = y + oy; break; }
+        if (!wallFn(x + ox, y + oy, lIdx)) { dx = x + ox; dy = y + oy; break; }
       }
-      if (isEnemyWall(dx, dy, lIdx)) return;
+      if (wallFn(dx, dy, lIdx)) return;
     }
     for (const tp of (L.teleporters || [])) {
       if (Math.hypot(tp.x - dx, tp.y - dy) < 1.1) {
         const ang = Math.atan2(dy - tp.y, dx - tp.x);
         const nx = tp.x + Math.cos(ang) * 1.25;
         const ny = tp.y + Math.sin(ang) * 1.25;
-        if (!isEnemyWall(nx, ny, lIdx)) { dx = nx; dy = ny; }
+        if (!wallFn(nx, ny, lIdx)) { dx = nx; dy = ny; }
       }
     }
 
     let kind = forcedKind;
     if (!kind) {
+      const canExpandPack = maxPets < 5;
+      const canUpgradePet = pets.length === 0 || pets.some((p) => p.level < 5);
       const r = Math.random();
       if (player.hp <= 3) {
-        if (r < 0.42) kind = 'hp_cell';
-        else if (r < 0.60) kind = 'shield';
-        else if (r < 0.74) kind = 'freeze';
-        else if (r < 0.88) kind = 'turbo';
+        if (r < 0.34) kind = 'hp_cell';
+        else if (r < 0.49 && canExpandPack) kind = 'pack_up';
+        else if (r < 0.64 && canUpgradePet) kind = 'pet_upgrade';
+        else if (r < 0.76) kind = 'shield';
+        else if (r < 0.86) kind = 'freeze';
+        else if (r < 0.94) kind = 'turbo';
         else kind = 'mega_star';
       } else {
-        if (r < 0.24) kind = 'hp_cell';
-        else if (r < 0.46) kind = 'shield';
-        else if (r < 0.64) kind = 'freeze';
-        else if (r < 0.82) kind = 'turbo';
+        if (r < 0.21 && canExpandPack) kind = 'pack_up';
+        else if (r < 0.43 && canUpgradePet) kind = 'pet_upgrade';
+        else if (r < 0.56) kind = 'hp_cell';
+        else if (r < 0.68) kind = 'shield';
+        else if (r < 0.80) kind = 'freeze';
+        else if (r < 0.90) kind = 'turbo';
         else kind = 'mega_star';
       }
     }
@@ -787,15 +1240,16 @@
       kind,
       x: dx,
       y: dy,
-      z: 0.25,
+      z: 0.28,
       vz: 3.6,
+      pickupDelay,
       collected: false,
       isDrop: true,
     });
 
     if (!coachFlags.firstDrop && lIdx === layerIndex) {
       coachFlags.firstDrop = true;
-      showMascot('🎁 RANDOM LOOT DROP! Defeated monsters pop out ❤️ Health, 🛡️ Shields, 🔥 2x Power, ❄️ Freeze Orbs & 🌟 Stars — walk near them to vacuum them up!', 6.2);
+      showMascot('🎁 LOOT DROP! Grab 🎒 Pack +1 (up to 5 pets!), 🍖 Pet Upgrades, ❤️ Health, 🛡️ Shields & ❄️ Freeze Orbs — walk near them to pick them up!', 6.4);
     }
   }
 
@@ -847,6 +1301,66 @@
       if (!coachFlags.firstFreeze) {
         coachFlags.firstFreeze = true;
         showMascot('❄️ AWESOME! Freeze Orbs lock every monster on this floor in ice blocks — blast them while they cannot move!', 5.8);
+      }
+    } else if (k === 'pack_up') {
+      if (maxPets < 5) {
+        maxPets = Math.min(5, maxPets + 1);
+        score += 200;
+        audio.playPackExpand();
+        spawnShockwave(item.x, item.y, 1.85, '#38bdf8', 0.4);
+        spawnParticles(item.x, item.y, ['#38bdf8', '#facc15', '#4ade80', '#ffffff'], 32);
+        spawnFloatText(item.x, item.y, `🎒 PACK ${maxPets}/5!`, '#38bdf8');
+        showToast(`🎒 PACK EXPANDED! YOU CAN NOW KEEP ${maxPets}/5 PETS!`, 3.4);
+        pushSkillshot(`🎒 PACK SIZE ${maxPets}/5! +200`, 0, 'secret');
+        if (!coachFlags.firstPackUp) {
+          coachFlags.firstPackUp = true;
+          showMascot(`🎒 SWEET! Your Pet Pack grew to ${maxPets}/5 slots! Walk up to another wild animal (pink dots on the Big Map) to grow your squad!`, 6.4);
+        }
+      } else {
+        // Pack already at 5/5 max — convert into a bonus Pet Upgrade + big score reward!
+        score += 300;
+        audio.playPetUpgrade();
+        pets.forEach((p) => {
+          p.level = Math.min(5, p.level + 1);
+          spawnFloatText(p.x, p.y, `⬆️ LV.${p.level}!`, '#facc15');
+        });
+        spawnParticles(item.x, item.y, ['#facc15', '#ec4899', '#38bdf8', '#ffffff'], 34);
+        showToast('🎒 MAX PACK (5/5)! BONUS PET UPGRADE + 300 PTS!', 3.0);
+        pushSkillshot('👑 MAX PACK BONUS! +300', 0, 'secret');
+      }
+    } else if (k === 'pet_upgrade') {
+      score += 200;
+      audio.playPetUpgrade();
+      spawnShockwave(item.x, item.y, 2.0, '#ec4899', 0.42);
+      spawnParticles(item.x, item.y, ['#ec4899', '#facc15', '#38bdf8', '#ffffff'], 34);
+      if (pets.length > 0) {
+        let topLvl = 1;
+        let upgradedAny = false;
+        pets.forEach((p) => {
+          if (p.level < 5) {
+            p.level++;
+            upgradedAny = true;
+          }
+          topLvl = Math.max(topLvl, p.level);
+          spawnParticles(p.x, p.y, ['#facc15', '#ec4899', '#ffffff'], 16);
+          spawnFloatText(p.x, p.y, p.level >= 3 ? `👑 LV.${p.level}!` : `⬆️ LV.${p.level}!`, '#facc15');
+        });
+        showToast(
+          upgradedAny
+            ? `🍖 PET PACK UPGRADED! FASTER & STRONGER SHOTS (LV.${topLvl}/5)!`
+            : '👑 PET PACK AT MAX LV.5! +200 BONUS SCORE!',
+          3.4
+        );
+        pushSkillshot(`🍖 PETS LV.${topLvl}/5! +200`, 0, 'crit');
+        if (!coachFlags.firstPetUp) {
+          coachFlags.firstPetUp = true;
+          showMascot('🍖 POWER UP! Upgraded Pets grow bigger, shoot faster, hit harder & earn a Golden Crown at Lv.3!', 6.4);
+        }
+      } else {
+        pendingPetBonusLevel = Math.min(4, pendingPetBonusLevel + 1);
+        showToast(`🍖 PET BOOST SAVED! YOUR FIRST PET STARTS AT LV.${1 + pendingPetBonusLevel}!`, 3.2);
+        spawnFloatText(item.x, item.y, '🍖 PET BOOST SAVED!', '#ec4899');
+        pushSkillshot('🍖 PET BOOST +200', 0, 'secret');
       }
     } else if (k === 'mega_star') {
       score += 250;
@@ -939,11 +1453,6 @@
       }
     }
     return bestTarget;
-  }
-
-  function isInsideWaterfallZone(pt, L) {
-    const wz = L && L.waterfallZone;
-    return Boolean(wz && pt.x >= wz.minX && pt.x <= wz.maxX && pt.y >= wz.minY && pt.y <= wz.maxY);
   }
 
   // Instant Hitscan Piercing Shock-Railgun with Crackling 3D Electric Beam!
@@ -1351,9 +1860,12 @@
       }
     }
 
-    // 3. 1-Kick Smash Supply Crates!
+    // 3. 1-Kick Smash Supply Crates & Crack Open Mystery Chests!
     for (const pn of (L.pinatas || [])) {
       if (!pn.smashed && inFrontCone(pn.x, pn.y, 2.8)) hitPinata(pn, 3);
+    }
+    for (const ch of (L.chests || [])) {
+      if (!ch.opened && inFrontCone(ch.x, ch.y, 2.8)) openMysteryChest(ch);
     }
 
     // 4. Rocket-Kick Bots & Beasts!
@@ -1388,22 +1900,22 @@
     if (enemy.cheered) return;
     if (enemy.isCritter && !enemy.critterAggro) alertCritter(enemy, true);
 
-    if (proj.kind !== 'barrel' && proj.kind !== 'kick' && proj.kind !== 'sneeze' && proj.kind !== 'bfg_arc') {
+    if (!proj.isPetShot && proj.kind !== 'barrel' && proj.kind !== 'kick' && proj.kind !== 'sneeze' && proj.kind !== 'bfg_arc') {
       audio.playSplat(proj.kind);
     }
 
-    const critChance = player.turboTimer > 0 ? 0.28 : 0.16;
+    const critChance = proj.isPetShot ? 0.12 : (player.turboTimer > 0 ? 0.28 : 0.16);
     const isCrit = proj.damage > 0 && !proj.isSplash && Math.random() < critChance;
     const critMult = isCrit ? 1.75 : 1.0;
 
-    if (proj.damage > 0) audio.playHitConfirm(combo, isCrit);
+    if (!proj.isPetShot && proj.damage > 0) audio.playHitConfirm(combo, isCrit);
 
     enemy.hp -= Math.round(proj.damage * critMult);
     enemy.hitFlash = 0.18;
     enemy.awake = true;
     if (enemy.sneezeWindup > 0) enemy.sneezeWindup = Math.min(1.45, enemy.sneezeWindup + 0.3);
 
-    if (isCrit) {
+    if (isCrit && !proj.isPetShot) {
       spawnParticles(enemy.x, enemy.y, ['#f43f5e', '#facc15', '#38bdf8', '#ffffff'], 18);
       spawnFloatText(enemy.x, enemy.y, '⚡ SUPER CRIT! ⚡', '#f43f5e');
       pushSkillshot('⚡ SUPER CRIT! +50', 50, 'crit');
@@ -1433,12 +1945,12 @@
         triggerHitStop(0.045);
         player.camShake = Math.max(player.camShake, 0.8);
         showToast('👑 PHASE 2: DRONE SWARM DEPLOYED! ⚡', 3.0);
-        showMascot('👑 Overlord Mega-Bot launched Mini-Drones & refilled Health Cells! Grab 2x Power or Freeze Orbs!', 5.5);
+        showMascot('👑 Overlord Mega-Bot launched Mini-Drones & refilled Health Cells! Your Pet Pack has your back!', 5.5);
         const spawns = stage.bossSproutSpawns || [{ x: 13.5, y: 5.5 }, { x: 13.5, y: 11.5 }];
         spawns.forEach((sp, si) => {
           const drone = makeRuntimeEnemy({
             layer: 0, kind: 'sprout', name: `Drone-${si + 1}`,
-            x: sp.x, y: sp.y, hp: 45, color: '#38bdf8', speed: 1.35, shoots: false, isSummon: true,
+            x: sp.x, y: sp.y, hp: 45, color: '#38bdf8', speed: 1.25, shoots: false, isSummon: true,
           }, enemies.length + si);
           enemies.push(drone);
           spawnShockwave(sp.x, sp.y, 1.1, '#38bdf8', 0.3);
@@ -1446,7 +1958,7 @@
         layersState[0].cupcakes.forEach((c) => { c.collected = false; });
       } else if (enemy.bossPhase === 2 && ratio <= 0.33) {
         enemy.bossPhase = 3;
-        enemy.speed = 1.35;
+        enemy.speed = 1.3;
         audio.playBossPhase();
         triggerHitStop(0.048);
         player.camShake = Math.max(player.camShake, 0.85);
@@ -1454,10 +1966,10 @@
       }
     }
 
-    triggerCrosshairPop(isCrit);
+    if (!proj.isPetShot) triggerCrosshairPop(isCrit);
 
-    spawnParticles(enemy.x, enemy.y, enemy.freezeTimer > 0 ? ['#67e8f9', '#e0f2fe', '#38bdf8', '#ffffff'] : ['#facc15', '#f97316', '#38bdf8', '#ffffff'], 12);
-    if (!isCrit && proj.word) spawnFloatText(enemy.x, enemy.y, proj.word, '#facc15');
+    spawnParticles(enemy.x, enemy.y, enemy.freezeTimer > 0 ? ['#67e8f9', '#e0f2fe', '#38bdf8', '#ffffff'] : ['#facc15', '#f97316', '#38bdf8', '#ffffff'], proj.isPetShot ? 8 : 12);
+    if (!isCrit && proj.word) spawnFloatText(enemy.x, enemy.y, proj.word, proj.isPetShot ? '#4ade80' : '#facc15');
 
     if (enemy.hp <= 0) {
       const wasFrozen = enemy.freezeTimer > 0;
@@ -1477,21 +1989,27 @@
         audio.playEnemyCheered();
         if (enemy.isBoss) spawnShockwave(enemy.x, enemy.y, 3.0, '#facc15', 0.55);
         spawnParticles(enemy.x, enemy.y, wasFrozen ? ['#67e8f9', '#e0f2fe', '#38bdf8', '#ffffff'] : ['#ef4444', '#facc15', '#38bdf8', '#4ade80', '#ffffff'], enemy.isBoss ? 64 : 32);
-        spawnFloatText(enemy.x, enemy.y, enemy.isBoss ? 'MEGA-BOT SCRAPPED! 🏆' : (wasFrozen ? '❄️ ICE SHATTER! 💥' : 'SCRAPPED! 💥'), wasFrozen ? '#67e8f9' : '#4ade80');
+        const koLabel = enemy.isBoss
+          ? 'MEGA-BOT SCRAPPED! 🏆'
+          : (proj.isPetShot ? '🐾 PET ASSIST KO! 💥' : (wasFrozen ? '❄️ ICE SHATTER! 💥' : 'SCRAPPED! 💥'));
+        spawnFloatText(enemy.x, enemy.y, koLabel, wasFrozen ? '#67e8f9' : '#4ade80');
         score += (enemy.isBoss ? 1200 : (wasFrozen ? 190 : 140)) + combo * 30;
+        if (proj.isPetShot && !enemy.isBoss) {
+          pushSkillshot('🐾 PET TEAMWORK KO! +75', 75, 'secret');
+        }
       }
 
       if (wasFrozen && !enemy.isBoss) {
         pushSkillshot('❄️ ICE SHATTER KO! +50', 50, 'crit');
       }
 
-      // Exciting Random Loot Drops from Defeated Monsters!
+      // Generous Random Loot Drops (includes 🎒 Pack +1 & 🍖 Pet Upgrades!)
       if (enemy.isBoss) {
-        spawnRandomDrop(enemy.x - 0.5, enemy.y, enemy.layer, 'hp_cell');
+        spawnRandomDrop(enemy.x - 0.5, enemy.y, enemy.layer, 'pet_upgrade');
         spawnRandomDrop(enemy.x + 0.5, enemy.y, enemy.layer, 'mega_star');
-        spawnRandomDrop(enemy.x, enemy.y + 0.5, enemy.layer, 'turbo');
+        spawnRandomDrop(enemy.x, enemy.y + 0.5, enemy.layer, 'hp_cell');
       } else if (!enemy.isSummon) {
-        const dropChance = player.hp <= 3 ? 0.85 : 0.62;
+        const dropChance = player.hp <= 3 ? 0.90 : 0.78;
         if (Math.random() < dropChance) {
           spawnRandomDrop(enemy.x, enemy.y, enemy.layer);
         }
@@ -1531,8 +2049,9 @@
     }
 
     const isMortar = e.kind === 'cannonbot';
-    // Kid-friendly readable projectile speeds so 9-12 players can dodge or Kick-Bounce them back!
-    const spd = e.isBoss ? (e.bossPhase >= 3 ? 4.3 : 3.9) : (isMortar ? 3.0 : 3.6);
+    // v10: Regular bots fire SLOW, super-dodgeable glowing orbs (2.0-2.25 u/s) so kids can weave, explore & kick-bounce!
+    // Overlord Mega-Bot Boss keeps fast, exciting projectiles (4.2-4.7 u/s)!
+    const spd = e.isBoss ? (e.bossPhase >= 3 ? 4.7 : 4.2) : (isMortar ? 2.0 : 2.25);
     if (e.kind === 'llama') audio.playCritterAggro('llama');
 
     shots.forEach((off) => {
@@ -1548,7 +2067,7 @@
         vz: 0,
         vx: Math.cos(ang) * spd,
         vy: Math.sin(ang) * spd,
-        life: 4.2,
+        life: e.isBoss ? 4.8 : 6.6,
       });
     });
   }
@@ -1691,7 +2210,7 @@
         audio.playSecretStash();
         showToast('🌊 SECRET WATERFALL TREASURE FOUND! +250 💎', 3.4);
         pushSkillshot('🌊 WATERFALL STASH! +250', 250, 'secret');
-        showMascot(`💎 AWESOME TREASURE HUNTING! You walked right through the Waterfall into the ${wz.name}! Grab the Freeze Orb, Powerups & Secret Star!`, 6.5);
+        showMascot(`💎 AWESOME TREASURE HUNTING! You walked right through the Waterfall into the ${wz.name}! Grab the 🎒 Pack +1, 🍖 Pet Upgrades, Rare Pets & Secret Star!`, 6.5);
         updateHud();
       }
     }
@@ -1732,7 +2251,7 @@
       }
     }
 
-    // Bouncy, Gently Magnetized Random Monster Loot Drops!
+    // Bouncy, Gently Magnetized Random Monster & Mystery Chest Loot Drops!
     for (const dr of (L.drops || [])) {
       if (dr.collected) continue;
       if (dr.z > 0 || dr.vz !== 0) {
@@ -1742,6 +2261,10 @@
           dr.z = 0;
           dr.vz = Math.abs(dr.vz) > 1.2 ? Math.abs(dr.vz) * 0.42 : 0;
         }
+      }
+      if (dr.pickupDelay > 0) {
+        dr.pickupDelay = Math.max(0, dr.pickupDelay - dt);
+        continue;
       }
       const ddx = player.x - dr.x;
       const ddy = player.y - dr.y;
@@ -1772,6 +2295,12 @@
     for (const c of L.cupcakes) {
       if (!c.collected && Math.hypot(c.x - player.x, c.y - player.y) < 0.92) {
         collectLoot(c);
+      }
+    }
+
+    for (const ch of (L.chests || [])) {
+      if (!ch.opened && Math.hypot(ch.x - player.x, ch.y - player.y) < 1.15) {
+        openMysteryChest(ch);
       }
     }
 
@@ -1825,6 +2354,9 @@
       completeStage();
       return;
     }
+
+    // Update Wild Animals & Adopted Pet Pack Companions (adoption, following & fighting alongside you!)
+    updatePets(dt);
 
     // Update Projectiles with Sub-Stepped Collision, Rocket Smoke, Cluster Hop & BFG LOS Lightning Tethers!
     for (let i = projectiles.length - 1; i >= 0; i--) {
@@ -1915,28 +2447,30 @@
 
         if (p.fromPlayer) {
           let consumed = false;
-          for (const b of (L.barrels || [])) {
-            if (!b.exploded && Math.hypot(b.x - p.x, b.y - p.y) < 0.75) {
-              explodeBarrel(b, 0, false);
-              consumed = true;
-              break;
-            }
-          }
-          if (!consumed) {
-            for (const pn of (L.pinatas || [])) {
-              if (!pn.smashed && Math.hypot(pn.x - p.x, pn.y - p.y) < 0.75) {
-                hitPinata(pn, p.damage >= 50 ? 2 : 1);
+          if (!p.isPetShot) {
+            for (const b of (L.barrels || [])) {
+              if (!b.exploded && Math.hypot(b.x - p.x, b.y - p.y) < 0.75) {
+                explodeBarrel(b, 0, false);
                 consumed = true;
                 break;
               }
             }
-          }
-          if (!consumed) {
-            for (const dk of (L.secrets || [])) {
-              if (!dk.collected && (!isInsideWaterfallZone(dk, L) || waterfallDiscovered) && Math.hypot(dk.x - p.x, dk.y - p.y) < 0.7) {
-                collectSecret(dk);
-                consumed = true;
-                break;
+            if (!consumed) {
+              for (const pn of (L.pinatas || [])) {
+                if (!pn.smashed && Math.hypot(pn.x - p.x, pn.y - p.y) < 0.75) {
+                  hitPinata(pn, p.damage >= 50 ? 2 : 1);
+                  consumed = true;
+                  break;
+                }
+              }
+            }
+            if (!consumed) {
+              for (const dk of (L.secrets || [])) {
+                if (!dk.collected && (!isInsideWaterfallZone(dk, L) || waterfallDiscovered) && Math.hypot(dk.x - p.x, dk.y - p.y) < 0.7) {
+                  collectSecret(dk);
+                  consumed = true;
+                  break;
+                }
               }
             }
           }
@@ -2173,7 +2707,7 @@
         bonkPlayer(e.x, e.y);
       }
 
-      // Fair, Telegraphed Ranged Attacks (0.55s golden flash so kids can dodge or Kick-Bounce shots back!)
+      // Fair, Telegraphed Ranged Attacks (0.65s golden flash & relaxed slow orbs for regular bots; Boss stays spicy!)
       if (e.shoots && canSee && e.dizzyTimer <= 0 && e.freezeTimer <= 0 && (!e.isCritter || e.critterAggro)) {
         if (e.burstLeft > 0) {
           e.burstTick -= dt;
@@ -2186,18 +2720,14 @@
           e.chargeTimer -= dt;
           if (e.chargeTimer <= 0) {
             fireEnemyVolley(e, dxE, dyE);
-            if (e.kind === 'zapper') {
-              e.burstLeft = 1;
-              e.burstTick = 0.18;
-            }
             e.shootTimer = e.isBoss
-              ? (e.bossPhase >= 3 ? 1.25 : (e.bossPhase === 2 ? 1.55 : 1.95))
-              : (e.kind === 'llama' ? 2.5 : (e.kind === 'cannonbot' ? 2.9 : 2.6));
+              ? (e.bossPhase >= 3 ? 1.3 : (e.bossPhase === 2 ? 1.6 : 1.95))
+              : (e.kind === 'cannonbot' ? 3.7 : 3.2);
           }
         } else {
           e.shootTimer -= dt;
           if (e.shootTimer <= 0) {
-            e.chargeTimer = 0.55; // Bright 0.55s charging glint before firing!
+            e.chargeTimer = e.isBoss ? 0.5 : 0.65; // Bright charging glint before firing!
           }
         }
       } else {
@@ -2238,7 +2768,7 @@
       if (ft.life <= 0) floatTexts.splice(i, 1);
     }
 
-    updateCompass();
+    updateCompass(dt);
   }
 
   function bonkPlayer(srcX = null, srcY = null) {
@@ -2285,9 +2815,12 @@
     if (document.pointerLockElement) document.exitPointerLock();
     score += 400;
 
-    const beastsKod = getBeasts().filter((c) => c.cheered).length;
-    const beastsTotal = getBeasts().length;
+    const ch = getChestCounts();
     const sec = getSecretCounts();
+    const topPetLvl = pets.length > 0 ? Math.max(...pets.map((p) => p.level || 1)) : 0;
+    const petSummary = pets.length > 0
+      ? `🐾 Pet Pack: ${pets.length}/${maxPets} (Lv.${topPetLvl})`
+      : `🐾 Pet Pack: 0/${maxPets}`;
 
     if (stageIndex < STAGES.length - 1) {
       mode = 'stageclear';
@@ -2296,18 +2829,18 @@
       document.getElementById('clear-desc').textContent = stage.clearDesc;
       document.getElementById('clear-stats').innerHTML = `
         <span>⭐ Score: ${score}</span>
-        <span>🐾 Beasts Blasted: ${beastsKod}/${beastsTotal}</span>
+        <span>${petSummary}</span>
+        <span>🎁 Chests: ${ch.opened}/${ch.total}</span>
         <span>🌟 Secret Stars: ${sec.found}/${sec.total}</span>
-        <span>❤️ Health: ${player.hp}/${player.maxHp}</span>
       `;
       stageClearScreen.classList.remove('hidden');
     } else {
       mode = 'victory';
       document.getElementById('victory-stats').innerHTML = `
         <span>⭐ Final Score: ${score}</span>
-        <span>🐾 Beasts Blasted: ${beastsKod}/${beastsTotal}</span>
+        <span>${petSummary}</span>
+        <span>🎁 Chests: ${ch.opened}/${ch.total}</span>
         <span>🌟 Secret Stars: ${sec.found}/${sec.total}</span>
-        <span>🏆 Arenas Cleared: 3/3</span>
       `;
       victoryScreen.classList.remove('hidden');
     }
@@ -2625,7 +3158,7 @@
     const tw = Math.min(W - 40, Math.max(titleW, subW, 420) + 44);
     const bh = subText ? 74 : 48;
     const bx = cx - tw / 2;
-    const by = H * 0.22 - bh / 2;
+    const by = H * 0.35 - bh / 2;
     ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
     ctx.strokeStyle = primary;
     ctx.lineWidth = 4;
@@ -2761,6 +3294,7 @@
     for (const jp of L.jumpPads) sprites.push({ type: 'prop', data: jp, x: jp.x, y: jp.y, scale: 0.85 });
     for (const pw of L.powerups) if (!pw.collected) sprites.push({ type: 'prop', data: pw, x: pw.x, y: pw.y, scale: 0.84 });
     for (const dr of (L.drops || [])) if (!dr.collected) sprites.push({ type: 'prop', data: dr, x: dr.x, y: dr.y, scale: 0.82 });
+    for (const ch of (L.chests || [])) sprites.push({ type: 'prop', data: ch, x: ch.x, y: ch.y, scale: 0.94 });
     for (const b of (L.barrels || [])) if (!b.exploded) sprites.push({ type: 'prop', data: b, x: b.x, y: b.y, scale: 0.9 });
     for (const pn of (L.pinatas || [])) if (!pn.smashed) sprites.push({ type: 'prop', data: pn, x: pn.x, y: pn.y, scale: 0.9 });
     for (const dk of (L.secrets || [])) if (!dk.collected) sprites.push({ type: 'prop', data: dk, x: dk.x, y: dk.y, scale: 0.82 });
@@ -2768,6 +3302,12 @@
     if (giftBox && !giftBox.collected && giftBox.layer === layerIndex) sprites.push({ type: 'prop', data: giftBox, x: giftBox.x, y: giftBox.y, scale: 0.88 });
     if (portal && portal.layer === layerIndex) sprites.push({ type: 'prop', data: portal, x: portal.x, y: portal.y, scale: 1.35 });
     for (const c of L.cupcakes) if (!c.collected) sprites.push({ type: 'prop', data: c, x: c.x, y: c.y, scale: 0.72 });
+    for (const w of (L.wildAnimals || [])) {
+      if (!w.tamed) sprites.push({ type: 'animal', data: w, x: w.x, y: w.y, scale: w.species === 'dragon' ? 0.92 : 0.84 });
+    }
+    for (const pet of pets) {
+      if (pet.layer === layerIndex) sprites.push({ type: 'animal', data: pet, x: pet.x, y: pet.y, scale: pet.species === 'dragon' ? 0.92 : 0.82 });
+    }
     for (const e of enemies) {
       if (e.layer !== layerIndex) continue;
       if (!e.cheered || e.cheerFloat < 0.72) {
@@ -2776,7 +3316,7 @@
       }
     }
     for (const sw of shockwaves) sprites.push({ type: 'shockwave', data: sw, x: sw.x, y: sw.y, scale: sw.scale });
-    for (const p of projectiles) sprites.push({ type: 'proj', data: p, x: p.x, y: p.y, scale: p.kind === 'bfg' ? 1.25 : (p.kind === 'mortar' ? 1.1 : 0.86) });
+    for (const p of projectiles) sprites.push({ type: 'proj', data: p, x: p.x, y: p.y, scale: p.kind === 'bfg' ? 1.25 : (p.kind === 'mortar' ? 1.1 : (p.kind === 'pet_shot' ? 0.76 : 0.86)) });
     for (const pt of particles) sprites.push({ type: 'particle', data: pt, x: pt.x, y: pt.y, scale: 0.42 });
     for (const ft of floatTexts) sprites.push({ type: 'text', data: ft, x: ft.x, y: ft.y, scale: 1.0 });
 
@@ -2789,7 +3329,8 @@
     const behindWfSprites = [];
     const frontWfSprites = [];
     for (const s of sprites) {
-      if (s.dist < 0.25) continue;
+      const minDist = (s.type === 'animal' && s.data.tamed) ? 0.62 : 0.25;
+      if (s.dist < minDist) continue;
       const sx = s.x - player.x;
       const sy = s.y - player.y;
       const transformX = invDet * (dirY * sx - dirX * sy);
@@ -2831,7 +3372,7 @@
       const { s, screenX, spriteSize, transformY, visLeft, visRight, occluded } = item;
       const perpDist = transformY;
       const dropLift = (s.type === 'prop' && s.data.z) ? (s.data.z * WALL_SCALE * 0.25) / perpDist : 0;
-      const isFloorPickup = s.type === 'prop' && (s.data.kind === 'cupcake' || s.data.kind === 'hp_cell' || s.data.isDrop);
+      const isFloorPickup = s.type === 'prop' && (s.data.kind === 'cupcake' || s.data.kind === 'hp_cell' || s.data.kind === 'pack_up' || s.data.kind === 'pet_upgrade' || s.data.isDrop);
       const screenY = horizonY + (isFloorPickup ? spriteSize * 0.18 : 0) - dropLift;
 
       ctx.save();
@@ -2842,7 +3383,9 @@
         ctx.clip();
       }
 
-      if (s.type === 'critter') {
+      if (s.type === 'animal') {
+        window.CartoonArt.drawAnimalCompanion(ctx, screenX, screenY + spriteSize * 0.14, spriteSize, s.data, time);
+      } else if (s.type === 'critter') {
         window.CartoonArt.drawBlockyCritter(ctx, screenX, screenY + spriteSize * 0.1, spriteSize, s.data, time);
       } else if (s.type === 'enemy') {
         window.CartoonArt.drawCartoonEnemy(ctx, screenX, screenY + spriteSize * 0.08, spriteSize, s.data, time);
@@ -3026,11 +3569,21 @@
       miniCtx.strokeRect(mx(b.x) - 2.3, my(b.y) - 2.3, 4.6, 4.6);
     }
 
-    // Loot Crates (Pinatas) & Mega Supply Armory Crate
+    // Loot Crates (Pinatas), Mystery Chests & Mega Supply Armory Crate
     for (const pn of (L.pinatas || [])) {
       if (pn.smashed) continue;
       miniCtx.fillStyle = '#f59e0b';
       miniCtx.fillRect(mx(pn.x) - 2.5, my(pn.y) - 2.5, 5.0, 5.0);
+    }
+    for (const ch of (L.chests || [])) {
+      if (ch.opened) continue;
+      const cx0 = mx(ch.x);
+      const cy0 = my(ch.y);
+      const pulse = 3.8 + Math.sin(time * 7) * 0.7;
+      miniCtx.fillStyle = '#facc15';
+      miniCtx.strokeStyle = '#b45309'; miniCtx.lineWidth = 1.6;
+      miniCtx.fillRect(cx0 - pulse, cy0 - pulse, pulse * 2, pulse * 2);
+      miniCtx.strokeRect(cx0 - pulse, cy0 - pulse, pulse * 2, pulse * 2);
     }
     if (giftBox && !giftBox.collected && giftBox.layer === layerIndex) {
       miniCtx.fillStyle = '#facc15';
@@ -3039,10 +3592,11 @@
       miniCtx.strokeRect(mx(giftBox.x) - 3.5, my(giftBox.y) - 3.5, 7, 7);
     }
 
-    // Visible Powerups, Health Cells & Random Monster Loot Drops!
+    // Visible Powerups, Health Cells & Random Loot Drops (keep Waterfall Stash secret until discovered!)
     const allLoot = [...(L.powerups || []), ...(L.drops || []), ...(L.cupcakes || [])];
     for (const lt of allLoot) {
       if (lt.collected) continue;
+      if (!waterfallDiscovered && isInsideWaterfallZone(lt, L)) continue;
       const lx = mx(lt.x);
       const ly = my(lt.y);
       if (lt.kind === 'hp_cell' || lt.kind === 'cupcake') {
@@ -3050,9 +3604,28 @@
         miniCtx.fillRect(lx - 3, ly - 1.1, 6, 2.2);
         miniCtx.fillRect(lx - 1.1, ly - 3, 2.2, 6);
       } else {
-        miniCtx.fillStyle = lt.kind === 'freeze' ? '#67e8f9' : '#fde047';
-        miniCtx.beginPath(); miniCtx.arc(lx, ly, 3.0, 0, Math.PI * 2); miniCtx.fill();
+        miniCtx.fillStyle = lt.kind === 'freeze'
+          ? '#67e8f9'
+          : (lt.kind === 'pack_up' ? '#38bdf8' : (lt.kind === 'pet_upgrade' ? '#ec4899' : '#fde047'));
+        miniCtx.beginPath(); miniCtx.arc(lx, ly, 3.2, 0, Math.PI * 2); miniCtx.fill();
       }
+    }
+
+    // Wild Animals (Pulsing Bright Pink Diamonds so kids instantly spot adoptable animals; Waterfall Dragons stay secret until discovered!)
+    for (const w of (L.wildAnimals || [])) {
+      if (w.tamed) continue;
+      if (!waterfallDiscovered && isInsideWaterfallZone(w, L)) continue;
+      const wx = mx(w.x);
+      const wy = my(w.y);
+      const wr = 4.5 + Math.sin(time * 7 + w.bobOffset) * 0.8;
+      miniCtx.save();
+      miniCtx.translate(wx, wy);
+      miniCtx.fillStyle = '#ec4899';
+      miniCtx.strokeStyle = '#ffffff'; miniCtx.lineWidth = 1.4;
+      miniCtx.beginPath();
+      miniCtx.moveTo(0, -wr); miniCtx.lineTo(wr, 0); miniCtx.lineTo(0, wr); miniCtx.lineTo(-wr, 0);
+      miniCtx.closePath(); miniCtx.fill(); miniCtx.stroke();
+      miniCtx.restore();
     }
 
     // Iconic Single Sky Lift (Pulsing Cyan/Purple Diamond Badge + ▲ / ▼ arrow!)
@@ -3086,7 +3659,27 @@
       miniCtx.beginPath(); miniCtx.arc(px0, py0, pr, 0, Math.PI * 2); miniCtx.fill(); miniCtx.stroke();
     }
 
-    // Monsters: Red Circles (Bots), Orange Diamonds (Beasts), Pulsing Purple Ring (Boss), Cyan Ring if Frozen!
+    // Glowing Animated Dashed Walkthrough Guide Line from Player -> Next Bot / Sky Lift / Exit Portal!
+    const px = mx(player.x);
+    const py = my(player.y);
+    if (guideTarget) {
+      const gx = mx(guideTarget.x);
+      const gy = my(guideTarget.y);
+      miniCtx.save();
+      miniCtx.strokeStyle = guideMode === 'portal'
+        ? '#facc15'
+        : (guideMode === 'lift' ? '#22d3ee' : (guideMode === 'down' ? '#c084fc' : '#fb7185'));
+      miniCtx.lineWidth = 2.2;
+      miniCtx.setLineDash([5, 4]);
+      miniCtx.lineDashOffset = -time * 24;
+      miniCtx.beginPath();
+      miniCtx.moveTo(px, py);
+      miniCtx.lineTo(gx, gy);
+      miniCtx.stroke();
+      miniCtx.restore();
+    }
+
+    // Monsters: Red Circles (Bots), Pulsing Purple Ring (Boss), Cyan Ring if Frozen!
     for (const e of enemies) {
       if (e.cheered || e.layer !== layerIndex) continue;
       const ex = mx(e.x);
@@ -3112,9 +3705,15 @@
       miniCtx.restore();
     }
 
+    // Adopted Pet Pack Companions (Crisp Mint-Green Ally Dots with Pink Outline following you!)
+    for (const pet of pets) {
+      if (pet.layer !== layerIndex) continue;
+      miniCtx.fillStyle = '#4ade80';
+      miniCtx.strokeStyle = '#f472b6'; miniCtx.lineWidth = 1.8;
+      miniCtx.beginPath(); miniCtx.arc(mx(pet.x), my(pet.y), 3.4, 0, Math.PI * 2); miniCtx.fill(); miniCtx.stroke();
+    }
+
     // Big Bold Player Arrow + Bright 100° FOV Vision Cone!
-    const px = mx(player.x);
-    const py = my(player.y);
     miniCtx.save();
     miniCtx.translate(px, py);
     miniCtx.rotate(player.angle);
@@ -3146,6 +3745,7 @@
       minimapFrame.classList.toggle('hidden');
     }
     if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && firstPress) doTurboDash();
+    if (e.code === 'KeyF' && firstPress) swapNearestWildAnimal();
     if (e.code === 'KeyX') doBoingKick();
     if (e.code === 'KeyC') doCartoonHop();
     if (e.code === 'KeyM') {

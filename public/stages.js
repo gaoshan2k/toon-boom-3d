@@ -1,12 +1,13 @@
-// 3 KID-FRIENDLY HIGH-ACTION CARTOON ARENAS (Floor 1 Arena 22x18 + Floor 2 Sky Deck 16x14)
-// v9: 1 Clear Sky Lift per stage (ZERO random warp pads!), Secret Walk-Through Waterfall Treasure Coves (Tile 16!),
-// 26-28 Mostly-Slow Readable Monsters per stage + Exciting Random Loot Drops + Plain-English 9-12 Explanations!
+// 3 GUIDED OPEN-WORLD EXPLORATION & ACTION CARTOON ARENAS (Floor 1 Arena 22x18 + Floor 2 Sky Deck 16x14)
+// v10: Gently dialed-back combat (25% monsters = 6-7 bots/stage), slow dodgeable enemy projectiles (except Boss!),
+// Big 3D Arrow Guide + Map Trail, Mystery Surprise Chests, Secret Walk-Through Waterfalls,
+// and 6 Befriendable Animal Companions (Start 1 Pet -> Expand Pack up to 5 + Upgrade Pets Lv.1 -> Lv.5!)
 // Wall legend:
 // 0 = Open Arena Floor
 // 1 = Cyber Arena Wall, 2 = Turbo Tech Pillar, 3 = Volcano Basalt Wall, 4 = Forge Reactor Pillar
 // 5 = Galactic Hull Wall, 6 = Mecha Dome Wall
 // 13 = Floor-2 Cyber Forcefield Rail, 14 = Floor-2 Volcano Iron Rail, 15 = Floor-2 Star-Ring Neon Rail
-// 16 = Walk-Through Animated Shimmering Waterfall Curtain (Hides Secret Treasure Cove!)
+// 16 = Walk-Through Animated Shimmering Waterfall Curtain (Hides Secret Treasure & Rare Pets!)
 
 const WEAPONS = [
   {
@@ -129,6 +130,102 @@ const WEAPONS = [
   },
 ];
 
+// 6 Befriendable Cartoon Animal Companions that Follow & Fight Alongside You!
+const PET_SPECIES = {
+  pup: {
+    id: 'pup',
+    name: 'Cyber Pup',
+    emoji: '🐶',
+    color: '#38bdf8',
+    accent: '#facc15',
+    damage: 18,
+    cooldown: 1.15,
+    speed: 5.4,
+    range: 11.5,
+    projSpeed: 10.5,
+    projColor: '#38bdf8',
+    knockback: 0.3,
+    desc: 'Loyal cyber-pup firing rapid laser barks!',
+  },
+  fox: {
+    id: 'fox',
+    name: 'Turbo Fox',
+    emoji: '🦊',
+    color: '#f97316',
+    accent: '#fef08a',
+    damage: 22,
+    cooldown: 1.05,
+    speed: 5.8,
+    range: 11.5,
+    projSpeed: 11.5,
+    projColor: '#f97316',
+    knockback: 0.35,
+    desc: 'Zippy flame-fox shooting bright fire sparks!',
+  },
+  owl: {
+    id: 'owl',
+    name: 'Robo Owl',
+    emoji: '🦉',
+    color: '#a855f7',
+    accent: '#fde047',
+    damage: 20,
+    cooldown: 1.1,
+    speed: 5.2,
+    range: 14.5,
+    projSpeed: 11.0,
+    projColor: '#facc15',
+    knockback: 0.25,
+    desc: 'Hovering owl launching long-range star feathers!',
+  },
+  panda: {
+    id: 'panda',
+    name: 'Mecha Panda',
+    emoji: '🐼',
+    color: '#f8fafc',
+    accent: '#22c55e',
+    damage: 32,
+    cooldown: 1.45,
+    speed: 4.8,
+    range: 11.0,
+    projSpeed: 9.5,
+    projColor: '#4ade80',
+    knockback: 0.75,
+    desc: 'Sturdy panda firing heavy bamboo blasts!',
+  },
+  dragon: {
+    id: 'dragon',
+    name: 'Mini Dragon',
+    emoji: '🐉',
+    color: '#ef4444',
+    accent: '#facc15',
+    damage: 24,
+    cooldown: 1.25,
+    speed: 5.5,
+    range: 12.5,
+    projSpeed: 10.0,
+    projColor: '#f97316',
+    twin: true,
+    knockback: 0.45,
+    desc: 'Rare dragon breathing blazing twin fireballs!',
+  },
+  pet_llama: {
+    id: 'pet_llama',
+    name: 'Star Llama',
+    emoji: '🦙',
+    color: '#ec4899',
+    accent: '#38bdf8',
+    damage: 24,
+    cooldown: 1.2,
+    speed: 5.0,
+    range: 12.5,
+    projSpeed: 10.0,
+    projColor: '#ec4899',
+    bounces: 2,
+    knockback: 0.4,
+    desc: 'Goofy cosmic llama spitting bouncing rainbow globs!',
+  },
+};
+
 const STAGES = [
   // =========================================================================
   // STAGE 1: NEON CYBER ARENA + FLOOR-2 SKY DECK + SW SECRET WATERFALL COVE
@@ -140,20 +237,18 @@ const STAGES = [
     skyTop: '#0284c7',
     skyBottom: '#7dd3fc',
     accent: '#38bdf8',
-    mascotIntro: '👋 MISSION: Blast the Bots on Floor 1! Grab random loot drops, check your BIG MAP (top-right), and look for a shimmering Blue Waterfall hiding secret treasure!',
-    clearEmoji: '⚡🤖💥',
-    clearTitle: 'CYBER ARENA CLEARED!',
-    clearDesc: 'Every rogue Cyber-Bot and beast across Floor 1 and the Sky Deck has been blasted into sparks!',
+    mascotIntro: '🐾 ADVENTURE TIME! Walk up to the friendly Cyber Pup ahead to adopt your first Pet! Follow the BIG ARROW to clear 6 Bots, or explore chests & the shimmering Blue Waterfall!',
+    clearEmoji: '🐾⚡🏆',
+    clearTitle: 'CYBER ARENA EXPLORED & CLEARED!',
+    clearDesc: 'You and your Pet Pack cleared every bot and uncovered arena surprises! Your Pets are coming with you to Volcano Fortress!',
     startPos: { x: 3.0, y: 8.5, angle: 0.0 },
     giftBox: { layer: 0, x: 12.5, y: 13.0 },
     portal: { layer: 0, x: 19.4, y: 8.5 },
+    // Optional bonus patrol ONLY when player checks "Extra Challenge Mode"
     reinforcements: [
-      { layer: 0, kind: 'trooper', name: 'Drop Trooper A', x: 12.0, y: 4.5, hp: 65, color: '#38bdf8', speed: 1.15, shoots: false },
-      { layer: 0, kind: 'zapper', name: 'Drop Zapper B', x: 16.5, y: 8.5, hp: 80, color: '#facc15', speed: 1.05, shoots: true },
-      { layer: 0, kind: 'trooper', name: 'Drop Trooper C', x: 12.0, y: 12.5, hp: 65, color: '#f43f5e', speed: 1.15, shoots: false },
-      { layer: 0, kind: 'trooper', name: 'Drop Trooper D', x: 14.5, y: 9.5, hp: 65, color: '#22c55e', speed: 1.15, shoots: false },
-      { layer: 0, kind: 'pig', isCritter: true, name: 'Drop Boar', x: 15.0, y: 5.5, hp: 52, speed: 1.32, aggroRange: 9.5, shoots: false },
-      { layer: 0, kind: 'bee', isCritter: true, name: 'Reinforce Hornet', x: 15.0, y: 4.0, hp: 48, speed: 1.68, aggroRange: 9.0, shoots: false },
+      { layer: 0, kind: 'trooper', name: 'Bonus Trooper', x: 13.5, y: 5.5, hp: 65, color: '#38bdf8', speed: 0.95, shoots: true },
+      { layer: 0, kind: 'zapper', name: 'Bonus Zapper', x: 16.5, y: 10.5, hp: 75, color: '#facc15', speed: 0.9, shoots: true },
+      { layer: 0, kind: 'cannonbot', name: 'Bonus Cannon-Bot', x: 14.5, y: 13.5, hp: 90, color: '#ef4444', speed: 0.85, shoots: true },
     ],
     layers: [
       {
@@ -182,7 +277,6 @@ const STAGES = [
           [1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
           [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
         ],
-        // ONE clear Sky Lift per stage (ZERO confusing warp pads!)
         teleporters: [
           { kind: 'stairs_up', label: '🔼 LIFT TO FLOOR 2', x: 13.0, y: 2.0, targetLayer: 1, targetX: 7.8, targetY: 3.6, targetAngle: Math.PI / 2 },
         ],
@@ -192,23 +286,30 @@ const STAGES = [
         ],
         powerups: [
           { kind: 'shield', x: 6.0, y: 5.5 },
-          { kind: 'turbo', x: 14.5, y: 14.5 },
+          { kind: 'pet_upgrade', x: 14.5, y: 14.5 },
           // Secret Waterfall Cove Treasure Stash!
-          { kind: 'freeze', x: 2.8, y: 14.6 },
-          { kind: 'turbo', x: 1.8, y: 14.6 },
-          { kind: 'shield', x: 2.8, y: 15.8 },
+          { kind: 'pack_up', x: 2.8, y: 14.6 },
+          { kind: 'pet_upgrade', x: 1.8, y: 14.6 },
+          { kind: 'freeze', x: 2.8, y: 15.8 },
+        ],
+        chests: [
+          { x: 2.0, y: 2.2, reward: 'pack_up', label: '🎁 MYSTERY CHEST!' },
+          { x: 19.0, y: 15.2, reward: 'pet_upgrade', label: '🎁 MYSTERY CHEST!' },
+        ],
+        wildAnimals: [
+          { species: 'pup', x: 5.6, y: 7.4 },       // Right ahead of start — easy first pet!
+          { species: 'fox', x: 6.8, y: 3.0 },       // Exploring north side
+          { species: 'owl', x: 17.5, y: 14.5 },     // Exploring south-east corner
         ],
         barrels: [
-          { x: 9.2, y: 8.4 },
-          { x: 11.2, y: 7.4 },
+          { x: 9.8, y: 8.4 },
           { x: 13.8, y: 6.8 },
-          { x: 15.6, y: 11.2 },
-          { x: 17.4, y: 9.8 },
-          { x: 6.5, y: 11.5 },
+          { x: 15.8, y: 11.2 },
+          { x: 7.2, y: 11.8 },
         ],
         pinatas: [
           { x: 13.2, y: 11.2 },
-          { x: 6.5, y: 2.4 },
+          { x: 6.5, y: 2.2 },
         ],
         secrets: [
           { x: 2.0, y: 15.7 }, // Hidden inside the SW Waterfall Cove!
@@ -222,7 +323,6 @@ const STAGES = [
         ],
         cupcakes: [
           { x: 8.5, y: 11.5 },
-          { x: 3.0, y: 2.0 },
           { x: 18.8, y: 2.5 },
           { x: 5.4, y: 14.8 }, // Breadcrumb right outside the Shimmering Waterfall!
         ],
@@ -258,6 +358,12 @@ const STAGES = [
           { kind: 'turbo', x: 8.0, y: 7.0 },
           { kind: 'freeze', x: 3.2, y: 7.0 },
         ],
+        chests: [
+          { x: 2.8, y: 11.4, reward: 'pet_upgrade', label: '🎁 SKY CHEST!' },
+        ],
+        wildAnimals: [
+          { species: 'panda', x: 12.2, y: 10.8 },   // Cool Mecha Panda hanging out on the Sky Deck!
+        ],
         barrels: [
           { x: 9.8, y: 6.2 },
           { x: 9.8, y: 8.6 },
@@ -270,43 +376,28 @@ const STAGES = [
         ],
         scenicProps: [
           { kind: 'pylon', x: 13.2, y: 2.6, color: '#38bdf8' },
-          { kind: 'pylon', x: 2.6, y: 11.2, color: '#f97316' },
+          { kind: 'pylon', x: 2.6, y: 10.2, color: '#f97316' },
         ],
         cupcakes: [
-          { x: 3.5, y: 11.0 },
           { x: 12.5, y: 3.0 },
         ],
       },
     ],
+    // 25% Monsters = 6 Friendly-Paced Bots Total (4 on Floor 1 + 2 on Floor 2!)
+    // Most shoot slow dodgeable energy orbs so kids can dodge, bounce shots back & let Pets help!
     enemies: [
-      // Floor 1 Squad (14 readable monsters — mostly slow & medium!)
-      { layer: 0, kind: 'trooper', name: 'Cyber Trooper', x: 9.8, y: 7.2, hp: 65, color: '#38bdf8', speed: 1.15, shoots: false },
-      { layer: 0, kind: 'trooper', name: 'Blaze Trooper', x: 10.4, y: 9.8, hp: 65, color: '#f97316', speed: 1.15, shoots: false },
-      { layer: 0, kind: 'trooper', name: 'Neon Trooper', x: 12.8, y: 6.2, hp: 65, color: '#22c55e', speed: 1.15, shoots: false },
-      { layer: 0, kind: 'trooper', name: 'Flank Trooper', x: 7.2, y: 13.5, hp: 65, color: '#a855f7', speed: 1.15, shoots: false },
-      { layer: 0, kind: 'zapper', name: 'Volt Zapper', x: 14.5, y: 5.8, hp: 80, color: '#facc15', speed: 1.05, shoots: true },
-      { layer: 0, kind: 'zapper', name: 'Laser Zapper', x: 15.2, y: 11.5, hp: 80, color: '#facc15', speed: 1.05, shoots: true },
-      { layer: 0, kind: 'zapper', name: 'Pulse Zapper', x: 18.2, y: 14.2, hp: 80, color: '#38bdf8', speed: 1.05, shoots: true },
-      { layer: 0, kind: 'shark', name: 'Cyber Shark', x: 17.5, y: 8.5, hp: 90, color: '#0284c7', speed: 1.28, shoots: false },
-      { layer: 0, kind: 'cannonbot', name: 'Arena Cannon-Bot', x: 16.2, y: 6.8, hp: 95, color: '#ef4444', speed: 0.95, shoots: true },
-      // Floor 1 Beasts
-      { layer: 0, kind: 'pig', isCritter: true, name: 'Turbo Boar', x: 8.5, y: 2.5, hp: 52, speed: 1.32, aggroRange: 9.5, shoots: false },
-      { layer: 0, kind: 'pig', isCritter: true, name: 'Iron Tusk', x: 13.5, y: 15.2, hp: 52, speed: 1.32, aggroRange: 9.5, shoots: false },
-      { layer: 0, kind: 'pig', isCritter: true, name: 'Robo Boar', x: 8.2, y: 5.5, hp: 52, speed: 1.30, aggroRange: 9.0, shoots: false },
-      { layer: 0, kind: 'bee', isCritter: true, name: 'Stinger Hornet', x: 13.8, y: 8.5, hp: 48, speed: 1.68, aggroRange: 9.5, shoots: false },
-      { layer: 0, kind: 'wolf', isCritter: true, name: 'Shadow Hound', x: 18.8, y: 3.5, hp: 55, speed: 1.75, aggroRange: 9.5, shoots: false },
-      // Floor 2 Cyber Sky Deck Squad (6 monsters — well clear of landing pad 7.8, 3.6!)
-      { layer: 1, kind: 'trooper', name: 'Sky Trooper A', x: 10.5, y: 6.5, hp: 65, color: '#ef4444', speed: 1.15, shoots: false },
-      { layer: 1, kind: 'trooper', name: 'Sky Trooper B', x: 5.5, y: 9.5, hp: 65, color: '#38bdf8', speed: 1.15, shoots: false },
-      { layer: 1, kind: 'zapper', name: 'Sky Zapper', x: 9.8, y: 10.2, hp: 80, color: '#facc15', speed: 1.05, shoots: true },
-      { layer: 1, kind: 'shark', name: 'Sky Shark', x: 12.2, y: 7.8, hp: 90, color: '#0284c7', speed: 1.28, shoots: false },
-      { layer: 1, kind: 'pig', isCritter: true, name: 'Cloud Boar', x: 12.0, y: 11.2, hp: 52, speed: 1.32, aggroRange: 9.5, shoots: false },
-      { layer: 1, kind: 'bee', isCritter: true, name: 'Sky Hornet', x: 6.5, y: 11.0, hp: 48, speed: 1.68, aggroRange: 9.5, shoots: false },
+      { layer: 0, kind: 'trooper', name: 'Cyber Trooper', x: 10.4, y: 7.4, hp: 65, color: '#38bdf8', speed: 0.95, shoots: true },
+      { layer: 0, kind: 'trooper', name: 'Blaze Trooper', x: 10.8, y: 10.2, hp: 65, color: '#f97316', speed: 0.95, shoots: true },
+      { layer: 0, kind: 'zapper', name: 'Volt Zapper', x: 15.2, y: 6.2, hp: 80, color: '#facc15', speed: 0.9, shoots: true },
+      { layer: 0, kind: 'cannonbot', name: 'Arena Cannon-Bot', x: 16.8, y: 10.8, hp: 95, color: '#ef4444', speed: 0.85, shoots: true },
+      // Floor 2 Sky Deck (2 Bots)
+      { layer: 1, kind: 'trooper', name: 'Sky Trooper', x: 10.8, y: 6.8, hp: 70, color: '#ef4444', speed: 0.95, shoots: true },
+      { layer: 1, kind: 'zapper', name: 'Sky Zapper', x: 6.2, y: 9.8, hp: 85, color: '#facc15', speed: 0.9, shoots: true },
     ],
   },
 
   // =========================================================================
-  // STAGE 2: VOLCANO FORTRESS + FLOOR-2 SKY FORT + NW OASIS WATERFALL COVE
+  // STAGE 2: VOLCANO FORTRESS + FLOOR-2 SKY FORT + NW WATERFALL DRAGON COVE
   // =========================================================================
   {
     id: 1,
@@ -315,20 +406,17 @@ const STAGES = [
     skyTop: '#9a3412',
     skyBottom: '#fb923c',
     accent: '#f97316',
-    mascotIntro: '🌋 VOLCANO FORTRESS! Try Mega Rockets (3), Saw-Discs (5) & Shock-Railgun (6)! Tip: Look for the cool Blue Waterfall hidden in the North-West corner!',
-    clearEmoji: '🌋💥🐺',
+    mascotIntro: '🌋 VOLCANO FORTRESS! Follow the BIG ARROW to clear 7 Bots — and rumor says a rare 🐉 MINI DRAGON is hiding behind the cool Blue Waterfall in the North-West corner!',
+    clearEmoji: '🌋🐉💥',
     clearTitle: 'VOLCANO FORTRESS CONQUERED!',
-    clearDesc: 'The Volcano Fortress and Sky Fort are cleared! Next up: the Galactic Mecha Dome Boss Fight!',
+    clearDesc: 'You & your Pet Pack mastered the Volcano Fortress! Next stop: Galactic Mecha Dome for the Boss Showdown!',
     startPos: { x: 2.8, y: 8.5, angle: 0.0 },
     giftBox: { layer: 0, x: 12.8, y: 11.2 },
     portal: { layer: 0, x: 19.4, y: 8.5 },
     reinforcements: [
-      { layer: 0, kind: 'cannonbot', name: 'Drop Cannon-Bot', x: 14.5, y: 5.0, hp: 95, color: '#ef4444', speed: 0.95, shoots: true },
-      { layer: 0, kind: 'trooper', name: 'Magma Squad A', x: 10.5, y: 14.2, hp: 65, color: '#f97316', speed: 1.18, shoots: false },
-      { layer: 0, kind: 'zapper', name: 'Forge Zapper', x: 16.5, y: 6.5, hp: 80, color: '#facc15', speed: 1.05, shoots: true },
-      { layer: 0, kind: 'shark', name: 'Magma Shark', x: 16.5, y: 11.5, hp: 90, color: '#f97316', speed: 1.28, shoots: false },
-      { layer: 0, kind: 'wolf', isCritter: true, name: 'Pack Hunter', x: 12.0, y: 14.8, hp: 55, speed: 1.75, aggroRange: 10.0, shoots: false },
-      { layer: 0, kind: 'creeper', isCritter: true, name: 'Blast-Creeper', x: 15.0, y: 8.5, hp: 55, speed: 1.20, aggroRange: 9.5, shoots: false },
+      { layer: 0, kind: 'cannonbot', name: 'Bonus Cannon-Bot', x: 14.5, y: 5.5, hp: 95, color: '#ef4444', speed: 0.85, shoots: true },
+      { layer: 0, kind: 'zapper', name: 'Bonus Zapper', x: 16.5, y: 11.5, hp: 80, color: '#facc15', speed: 0.9, shoots: true },
+      { layer: 0, kind: 'trooper', name: 'Bonus Trooper', x: 11.5, y: 14.5, hp: 70, color: '#f97316', speed: 0.95, shoots: true },
     ],
     layers: [
       {
@@ -336,7 +424,7 @@ const STAGES = [
         horizonRatio: 0.48,
         floorA: '#78716c',
         floorB: '#a8a29e',
-        waterfallZone: { minX: 1.0, maxX: 3.9, minY: 1.0, maxY: 3.9, name: 'Volcano Spring Grotto' },
+        waterfallZone: { minX: 1.0, maxX: 3.9, minY: 1.0, maxY: 3.9, name: 'Dragon Spring Grotto' },
         map: [
           [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3],
           [3, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3],
@@ -368,24 +456,30 @@ const STAGES = [
           { kind: 'shield', x: 9.5, y: 11.2 },
           { kind: 'turbo', x: 14.5, y: 2.4 },
           // Secret NW Waterfall Cove Treasure Stash!
-          { kind: 'freeze', x: 2.8, y: 3.1 },
-          { kind: 'shield', x: 1.9, y: 3.1 },
-          { kind: 'turbo', x: 2.9, y: 1.8 },
+          { kind: 'pet_upgrade', x: 2.8, y: 3.1 },
+          { kind: 'freeze', x: 1.9, y: 3.1 },
+        ],
+        chests: [
+          { x: 2.0, y: 15.5, reward: 'pack_up', label: '🎁 MYSTERY CHEST!' },
+          { x: 19.2, y: 15.2, reward: 'pet_upgrade', label: '🎁 MYSTERY CHEST!' },
+        ],
+        wildAnimals: [
+          { species: 'fox', x: 5.4, y: 11.4 },
+          { species: 'panda', x: 18.2, y: 3.0 },
+          { species: 'dragon', x: 2.6, y: 2.0 },     // RARE MINI DRAGON hidden behind the Waterfall!!
         ],
         barrels: [
           { x: 8.8, y: 7.2 },
-          { x: 11.3, y: 6.4 },
           { x: 13.6, y: 6.4 },
           { x: 14.5, y: 11.2 },
           { x: 17.5, y: 8.5 },
-          { x: 6.5, y: 11.5 },
         ],
         pinatas: [
           { x: 13.0, y: 14.2 },
           { x: 13.2, y: 4.8 },
         ],
         secrets: [
-          { x: 2.0, y: 2.1 }, // Hidden inside the NW Waterfall Cove!
+          { x: 1.8, y: 1.9 }, // Hidden inside the NW Waterfall Cove!
         ],
         scenicProps: [
           { kind: 'volcano_vent', x: 9.0, y: 5.5 },
@@ -398,7 +492,6 @@ const STAGES = [
         cupcakes: [
           { x: 14.5, y: 8.5 },
           { x: 3.5, y: 14.8 },
-          { x: 19.0, y: 2.5 },
           { x: 5.3, y: 2.5 }, // Breadcrumb right outside the Volcano Waterfall!
         ],
       },
@@ -433,6 +526,12 @@ const STAGES = [
           { kind: 'turbo', x: 8.0, y: 7.0 },
           { kind: 'freeze', x: 8.0, y: 11.0 },
         ],
+        chests: [
+          { x: 12.6, y: 2.8, reward: 'pack_up', label: '🎁 SKY CHEST!' },
+        ],
+        wildAnimals: [
+          { species: 'owl', x: 12.2, y: 10.5 },
+        ],
         barrels: [
           { x: 10.5, y: 5.8 },
           { x: 8.2, y: 8.6 },
@@ -444,46 +543,29 @@ const STAGES = [
           { x: 2.0, y: 11.8 },
         ],
         scenicProps: [
-          { kind: 'turbine', x: 13.0, y: 2.8 },
-          { kind: 'turbine', x: 2.8, y: 11.0 },
+          { kind: 'turbine', x: 13.0, y: 4.2 },
+          { kind: 'turbine', x: 2.8, y: 10.2 },
         ],
         cupcakes: [
-          { x: 3.5, y: 10.5 },
-          { x: 12.5, y: 3.5 },
+          { x: 3.5, y: 9.5 },
         ],
       },
     ],
+    // 25% Monsters = 7 Bots Total (5 on Floor 1 + 2 on Floor 2!)
     enemies: [
-      // Floor 1 Fortress Squad (15 readable monsters)
-      { layer: 0, kind: 'trooper', name: 'Magma Trooper A', x: 9.8, y: 10.2, hp: 65, color: '#f97316', speed: 1.18, shoots: false },
-      { layer: 0, kind: 'trooper', name: 'Magma Trooper B', x: 8.2, y: 6.2, hp: 65, color: '#ef4444', speed: 1.18, shoots: false },
-      { layer: 0, kind: 'trooper', name: 'Basalt Trooper', x: 6.8, y: 14.5, hp: 65, color: '#f59e0b', speed: 1.18, shoots: false },
-      { layer: 0, kind: 'shark', name: 'Iron Shark', x: 10.2, y: 6.5, hp: 90, color: '#0284c7', speed: 1.28, shoots: false },
-      { layer: 0, kind: 'cannonbot', name: 'Forge Cannon-Bot', x: 14.2, y: 12.2, hp: 95, color: '#ef4444', speed: 0.95, shoots: true },
-      { layer: 0, kind: 'cannonbot', name: 'Turbo Blaster-Bot', x: 17.8, y: 7.2, hp: 95, color: '#f97316', speed: 0.95, shoots: true },
-      { layer: 0, kind: 'zapper', name: 'Lava Zapper', x: 15.8, y: 5.5, hp: 80, color: '#facc15', speed: 1.05, shoots: true },
-      { layer: 0, kind: 'zapper', name: 'Cinder Zapper', x: 18.2, y: 14.5, hp: 80, color: '#facc15', speed: 1.05, shoots: true },
-      { layer: 0, kind: 'shark', name: 'Volcano Shark', x: 16.5, y: 9.8, hp: 90, color: '#dc2626', speed: 1.28, shoots: false },
-      // Beasts
-      { layer: 0, kind: 'pig', isCritter: true, name: 'Lava Boar', x: 10.5, y: 15.2, hp: 52, speed: 1.32, aggroRange: 9.5, shoots: false },
-      { layer: 0, kind: 'wolf', isCritter: true, name: 'Shadow Wolf Alpha', x: 11.0, y: 6.2, hp: 55, speed: 1.75, aggroRange: 9.5, shoots: false },
-      { layer: 0, kind: 'wolf', isCritter: true, name: 'Shadow Wolf Striker', x: 15.5, y: 2.6, hp: 52, speed: 1.75, aggroRange: 9.5, shoots: false },
-      { layer: 0, kind: 'spider', isCritter: true, name: 'Mech-Spider', x: 12.5, y: 15.2, hp: 50, speed: 1.72, aggroRange: 9.5, shoots: false },
-      { layer: 0, kind: 'creeper', isCritter: true, name: 'TNT Creeper A', x: 16.2, y: 14.2, hp: 55, speed: 1.20, aggroRange: 9.5, shoots: false },
-      { layer: 0, kind: 'creeper', isCritter: true, name: 'TNT Creeper B', x: 18.2, y: 3.2, hp: 55, speed: 1.20, aggroRange: 9.5, shoots: false },
-      // Floor 2 Sky Fort Squad (7 monsters — clear of landing 7.8, 3.6!)
-      { layer: 1, kind: 'trooper', name: 'Fort Trooper A', x: 4.5, y: 8.8, hp: 65, color: '#f97316', speed: 1.18, shoots: false },
-      { layer: 1, kind: 'trooper', name: 'Fort Trooper B', x: 12.2, y: 10.8, hp: 65, color: '#ef4444', speed: 1.18, shoots: false },
-      { layer: 1, kind: 'cannonbot', name: 'Sky Cannon-Bot', x: 11.5, y: 5.5, hp: 95, color: '#ef4444', speed: 0.95, shoots: true },
-      { layer: 1, kind: 'zapper', name: 'Fortress Zapper', x: 6.5, y: 10.2, hp: 80, color: '#38bdf8', speed: 1.05, shoots: true },
-      { layer: 1, kind: 'shark', name: 'Battlement Shark', x: 9.5, y: 6.5, hp: 90, color: '#0284c7', speed: 1.28, shoots: false },
-      { layer: 1, kind: 'spider', isCritter: true, name: 'Iron Spider', x: 12.0, y: 8.5, hp: 50, speed: 1.72, aggroRange: 9.5, shoots: false },
-      { layer: 1, kind: 'bee', isCritter: true, name: 'Tower Hornet', x: 4.5, y: 6.5, hp: 48, speed: 1.68, aggroRange: 9.5, shoots: false },
+      { layer: 0, kind: 'trooper', name: 'Magma Trooper', x: 9.8, y: 10.2, hp: 70, color: '#f97316', speed: 0.95, shoots: true },
+      { layer: 0, kind: 'shark', name: 'Iron Shark', x: 10.5, y: 6.5, hp: 85, color: '#0284c7', speed: 1.05, shoots: true },
+      { layer: 0, kind: 'cannonbot', name: 'Forge Cannon-Bot', x: 14.2, y: 12.2, hp: 95, color: '#ef4444', speed: 0.85, shoots: true },
+      { layer: 0, kind: 'zapper', name: 'Lava Zapper', x: 16.2, y: 5.8, hp: 80, color: '#facc15', speed: 0.9, shoots: true },
+      { layer: 0, kind: 'cannonbot', name: 'Turbo Blaster-Bot', x: 17.8, y: 7.4, hp: 95, color: '#f97316', speed: 0.85, shoots: true },
+      // Floor 2 Sky Fort (2 Bots)
+      { layer: 1, kind: 'cannonbot', name: 'Sky Cannon-Bot', x: 11.5, y: 6.2, hp: 95, color: '#ef4444', speed: 0.85, shoots: true },
+      { layer: 1, kind: 'zapper', name: 'Fortress Zapper', x: 6.2, y: 10.2, hp: 85, color: '#38bdf8', speed: 0.9, shoots: true },
     ],
   },
 
   // =========================================================================
-  // STAGE 3: GALACTIC MECHA DOME + FLOOR-2 STAR DECK + SE HOLO-WATERFALL COVE
+  // STAGE 3: GALACTIC MECHA DOME + FLOOR-2 STAR DECK + SE HOLO-WATERFALL VAULT
   // =========================================================================
   {
     id: 2,
@@ -492,28 +574,21 @@ const STAGES = [
     skyTop: '#0f172a',
     skyBottom: '#4c1d95',
     accent: '#a855f7',
-    mascotIntro: '👑 FINAL BOSS STAGE! Unleash Mega-Nova (8), Cluster Bombs (7) & Shock-Railgun (6) on OVERLORD MEGA-BOT — and search the South-East Holo-Waterfall for secret Freeze Orbs!',
-    clearEmoji: '🏆⚡🤖',
+    mascotIntro: '👑 FINAL BOSS ADVENTURE! Explore for Mystery Chests, 🦙 Star Llamas & the SE Holo-Waterfall Dragon to power up your Pet Pack — then take down OVERLORD MEGA-BOT!',
+    clearEmoji: '🏆🐾⚡',
     clearTitle: 'GALACTIC MECHA DOME VICTORY!',
-    clearDesc: 'Overlord Mega-Bot is short-circuited and all 3 arenas belong to you!',
+    clearDesc: 'You & your upgraded Pet Pack defeated Overlord Mega-Bot and conquered all 3 worlds!',
     startPos: { x: 2.8, y: 8.5, angle: 0.0 },
     giftBox: { layer: 0, x: 12.5, y: 8.5 },
     portal: { layer: 0, x: 19.6, y: 8.5 },
     reinforcements: [
-      { layer: 0, kind: 'spacemech', name: 'Drop Mech C', x: 10.5, y: 4.5, hp: 90, color: '#a855f7', speed: 1.20, shoots: true },
-      { layer: 0, kind: 'cannonbot', name: 'Star Cannon-Bot', x: 10.5, y: 12.5, hp: 95, color: '#ef4444', speed: 0.95, shoots: true },
-      { layer: 0, kind: 'trooper', name: 'Star Trooper A', x: 13.5, y: 5.5, hp: 65, color: '#38bdf8', speed: 1.18, shoots: false },
-      { layer: 0, kind: 'trooper', name: 'Star Trooper B', x: 13.5, y: 11.5, hp: 65, color: '#ec4899', speed: 1.18, shoots: false },
-      { layer: 0, kind: 'zapper', name: 'Nova Zapper', x: 16.5, y: 6.5, hp: 80, color: '#facc15', speed: 1.05, shoots: true },
-      { layer: 0, kind: 'llama', isCritter: true, name: 'Drop Llama', x: 12.5, y: 14.5, hp: 55, speed: 1.12, aggroRange: 10.0, shoots: true },
-      { layer: 0, kind: 'spider', isCritter: true, name: 'Void Spider', x: 15.5, y: 4.5, hp: 50, speed: 1.72, aggroRange: 10.0, shoots: false },
-      { layer: 0, kind: 'creeper', isCritter: true, name: 'Nova Creeper', x: 15.5, y: 12.5, hp: 55, speed: 1.20, aggroRange: 10.0, shoots: false },
+      { layer: 0, kind: 'spacemech', name: 'Bonus Mech', x: 10.5, y: 4.5, hp: 85, color: '#a855f7', speed: 0.95, shoots: true },
+      { layer: 0, kind: 'cannonbot', name: 'Bonus Cannon-Bot', x: 10.5, y: 12.5, hp: 95, color: '#ef4444', speed: 0.85, shoots: true },
+      { layer: 0, kind: 'zapper', name: 'Bonus Zapper', x: 16.5, y: 5.5, hp: 80, color: '#facc15', speed: 0.9, shoots: true },
     ],
     bossSproutSpawns: [
-      { x: 13.5, y: 5.5 },
-      { x: 13.5, y: 11.5 },
-      { x: 10.5, y: 8.5 },
-      { x: 16.5, y: 5.5 },
+      { x: 13.5, y: 5.8 },
+      { x: 13.5, y: 11.2 },
     ],
     layers: [
       {
@@ -553,24 +628,31 @@ const STAGES = [
           { kind: 'shield', x: 9.2, y: 8.5 },
           { kind: 'turbo', x: 5.5, y: 4.5 },
           // Secret SE Holo-Waterfall Vault Stash!
-          { kind: 'freeze', x: 18.8, y: 14.7 },
-          { kind: 'turbo', x: 19.8, y: 14.7 },
-          { kind: 'shield', x: 18.8, y: 15.8 },
+          { kind: 'pack_up', x: 18.8, y: 14.7 },
+          { kind: 'pet_upgrade', x: 19.8, y: 14.7 },
+          { kind: 'freeze', x: 18.8, y: 15.8 },
+        ],
+        chests: [
+          { x: 2.0, y: 2.0, reward: 'pack_up', label: '🎁 MYSTERY CHEST!' },
+          { x: 2.0, y: 15.2, reward: 'pet_upgrade', label: '🎁 MYSTERY CHEST!' },
+        ],
+        wildAnimals: [
+          { species: 'pet_llama', x: 5.8, y: 12.8 },
+          { species: 'owl', x: 6.2, y: 2.6 },
+          { species: 'dragon', x: 19.4, y: 15.2 },   // Cosmic Mini Dragon inside the SE Waterfall Vault!
         ],
         barrels: [
           { x: 13.2, y: 6.8 },
           { x: 15.2, y: 6.8 },
           { x: 15.2, y: 10.4 },
           { x: 13.2, y: 10.4 },
-          { x: 9.5, y: 5.5 },
-          { x: 9.5, y: 11.5 },
         ],
         pinatas: [
           { x: 11.0, y: 4.5 },
           { x: 11.0, y: 12.5 },
         ],
         secrets: [
-          { x: 19.8, y: 15.7 }, // Hidden inside the SE Holo-Waterfall Vault!
+          { x: 19.8, y: 16.0 }, // Hidden inside the SE Holo-Waterfall Vault!
         ],
         scenicProps: [
           { kind: 'pylon', x: 7.2, y: 5.5, color: '#22d3ee' },
@@ -579,8 +661,7 @@ const STAGES = [
           { kind: 'pylon', x: 18.2, y: 11.8, color: '#38bdf8' },
         ],
         cupcakes: [
-          { x: 5.5, y: 12.5 },
-          { x: 9.5, y: 14.5 },
+          { x: 5.5, y: 14.5 },
           { x: 16.5, y: 3.0 },
           { x: 16.0, y: 14.8 }, // Breadcrumb right outside the SE Holo-Waterfall!
         ],
@@ -616,6 +697,13 @@ const STAGES = [
           { kind: 'turbo', x: 8.0, y: 7.0 },
           { kind: 'freeze', x: 3.2, y: 7.0 },
         ],
+        chests: [
+          { x: 13.2, y: 11.2, reward: 'pet_upgrade', label: '🎁 STAR CHEST!' },
+        ],
+        wildAnimals: [
+          { species: 'panda', x: 3.8, y: 10.6 },
+          { species: 'pet_llama', x: 12.5, y: 5.8 },
+        ],
         barrels: [
           { x: 10.5, y: 6.2 },
           { x: 8.6, y: 8.2 },
@@ -628,39 +716,25 @@ const STAGES = [
         ],
         scenicProps: [
           { kind: 'pylon', x: 12.8, y: 3.0, color: '#38bdf8' },
-          { kind: 'pylon', x: 3.0, y: 10.8, color: '#f43f5e' },
+          { kind: 'pylon', x: 2.6, y: 11.2, color: '#f43f5e' },
         ],
         cupcakes: [
-          { x: 3.5, y: 11.0 },
           { x: 12.5, y: 3.5 },
         ],
       },
     ],
+    // 25% Monsters = 6 Bots Total (4 on Floor 1 incl. Boss + 2 on Floor 2!)
+    // Boss keeps fast exciting projectiles; regular bots shoot slow dodgeable orbs!
     enemies: [
-      // Floor 1 Mecha Dome Squad (13 readable monsters + Overlord Mega-Bot Boss!)
-      { layer: 0, kind: 'trooper', name: 'Dome Guard A', x: 8.8, y: 6.5, hp: 65, color: '#22d3ee', speed: 1.15, shoots: false },
-      { layer: 0, kind: 'trooper', name: 'Dome Guard B', x: 8.8, y: 10.5, hp: 65, color: '#a855f7', speed: 1.15, shoots: false },
-      { layer: 0, kind: 'zapper', name: 'Star Zapper A', x: 8.5, y: 4.2, hp: 80, color: '#facc15', speed: 1.05, shoots: true },
-      { layer: 0, kind: 'zapper', name: 'Star Zapper B', x: 11.2, y: 13.8, hp: 80, color: '#facc15', speed: 1.05, shoots: true },
-      { layer: 0, kind: 'spacemech', name: 'Plasma Mech A', x: 12.2, y: 6.0, hp: 90, color: '#22d3ee', speed: 1.20, shoots: true },
-      { layer: 0, kind: 'spacemech', name: 'Plasma Mech B', x: 12.2, y: 11.2, hp: 90, color: '#f43f5e', speed: 1.20, shoots: true },
-      { layer: 0, kind: 'cannonbot', name: 'Dome Cannon-Bot', x: 18.2, y: 6.5, hp: 95, color: '#ef4444', speed: 0.95, shoots: true },
-      { layer: 0, kind: 'boss', name: 'OVERLORD MEGA-BOT', x: 16.5, y: 8.5, hp: 880, color: '#334155', speed: 1.05, shoots: true, isBoss: true },
-      { layer: 0, kind: 'llama', isCritter: true, name: 'Plasma Llama', x: 10.2, y: 2.5, hp: 55, speed: 1.12, aggroRange: 10.0, shoots: true },
-      { layer: 0, kind: 'pig', isCritter: true, name: 'Astro Boar', x: 6.2, y: 14.8, hp: 52, speed: 1.32, aggroRange: 9.5, shoots: false },
-      { layer: 0, kind: 'spider', isCritter: true, name: 'Nebula Spider', x: 18.2, y: 2.8, hp: 50, speed: 1.72, aggroRange: 9.5, shoots: false },
-      { layer: 0, kind: 'creeper', isCritter: true, name: 'Blast-Creeper A', x: 16.6, y: 3.2, hp: 55, speed: 1.20, aggroRange: 10.0, shoots: false },
-      { layer: 0, kind: 'creeper', isCritter: true, name: 'Blast-Creeper B', x: 14.2, y: 14.0, hp: 55, speed: 1.20, aggroRange: 10.0, shoots: false },
-      // Floor 2 Star Deck Guards (7 monsters — clear of landing 7.8, 3.6!)
-      { layer: 1, kind: 'trooper', name: 'Orbit Trooper A', x: 3.5, y: 9.2, hp: 65, color: '#38bdf8', speed: 1.15, shoots: false },
-      { layer: 1, kind: 'trooper', name: 'Orbit Trooper B', x: 12.5, y: 9.8, hp: 65, color: '#f43f5e', speed: 1.15, shoots: false },
-      { layer: 1, kind: 'spacemech', name: 'Star-Deck Mech', x: 10.5, y: 7.0, hp: 90, color: '#a855f7', speed: 1.20, shoots: true },
-      { layer: 1, kind: 'cannonbot', name: 'Orbital Cannon-Bot', x: 7.5, y: 10.5, hp: 95, color: '#ef4444', speed: 0.95, shoots: true },
-      { layer: 1, kind: 'shark', name: 'Cosmic Shark', x: 5.5, y: 6.5, hp: 90, color: '#0284c7', speed: 1.28, shoots: false },
-      { layer: 1, kind: 'llama', isCritter: true, name: 'Cosmic Llama', x: 12.2, y: 5.8, hp: 55, speed: 1.12, aggroRange: 10.0, shoots: true },
-      { layer: 1, kind: 'spider', isCritter: true, name: 'Orbit Spider', x: 6.5, y: 11.2, hp: 50, speed: 1.72, aggroRange: 9.5, shoots: false },
+      { layer: 0, kind: 'spacemech', name: 'Plasma Mech A', x: 11.8, y: 6.2, hp: 90, color: '#22d3ee', speed: 0.95, shoots: true },
+      { layer: 0, kind: 'spacemech', name: 'Plasma Mech B', x: 11.8, y: 11.0, hp: 90, color: '#f43f5e', speed: 0.95, shoots: true },
+      { layer: 0, kind: 'cannonbot', name: 'Dome Cannon-Bot', x: 17.8, y: 5.8, hp: 95, color: '#ef4444', speed: 0.85, shoots: true },
+      { layer: 0, kind: 'boss', name: 'OVERLORD MEGA-BOT', x: 16.5, y: 8.5, hp: 820, color: '#334155', speed: 1.05, shoots: true, isBoss: true },
+      // Floor 2 Star Deck (2 Bots)
+      { layer: 1, kind: 'spacemech', name: 'Star-Deck Mech', x: 10.5, y: 7.0, hp: 90, color: '#a855f7', speed: 0.95, shoots: true },
+      { layer: 1, kind: 'cannonbot', name: 'Orbital Cannon-Bot', x: 7.2, y: 10.4, hp: 95, color: '#ef4444', speed: 0.85, shoots: true },
     ],
   },
 ];
 
-window.GAME_DATA = { WEAPONS, STAGES };
+window.GAME_DATA = { WEAPONS, PET_SPECIES, STAGES };

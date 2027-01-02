@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TOON BOOM! 3D — Kid-Friendly Cartoon Arena Blaster</title>
+  <title>TOON BOOM! 3D — Cartoon Adventure Blaster &amp; Pet Pack!</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
@@ -11,19 +11,28 @@
   <div id="game-shell">
     <canvas id="game-canvas" width="1066" height="600" aria-label="TOON BOOM 3D Game Viewport"></canvas>
 
-    <!-- Ultra-Clear Kid-Friendly Action Perimeter HUD -->
+    <!-- Ultra-Clear Guided Adventure & Pet Pack HUD -->
     <div id="hud" class="hidden">
-      <!-- Top Left: Clear Plain-English Mission Bar -->
+      <!-- Top Left: Plain-English Mission Strip -->
       <div class="hud-top-left">
         <div class="slim-bar">
           <span class="stage-pill-mini" id="stage-badge">STAGE 1 · CYBER ARENA</span>
           <span class="layer-pill-mini" id="layer-badge">FLOOR 1: ARENA</span>
-          <span class="obj-inline" id="objective-text">🎯 Blast all Bots!</span>
-          <span class="compass-inline" id="compass-row">🧭 Bot ⬆️</span>
+          <span class="obj-inline" id="objective-text">🎯 Blast 6 Bots!</span>
         </div>
       </div>
 
-      <!-- Top Center: Boss Health Bar during Boss Showdown -->
+      <!-- Top Center: Sleek Horizontal Rotating Guided Walkthrough Arrow (Next Bot -> Sky Lift -> Exit Portal!) -->
+      <div class="guide-arrow-wrap" id="guide-arrow-wrap" aria-live="polite">
+        <div class="guide-arrow-dial" id="guide-arrow-dial">
+          <svg class="guide-arrow-svg" id="guide-arrow-svg" viewBox="0 0 64 64" width="30" height="30" aria-hidden="true">
+            <path d="M32 4 L56 36 L41 36 L41 58 L23 58 L23 36 L8 36 Z" fill="currentColor" stroke="#020617" stroke-width="4.5" stroke-linejoin="round" />
+          </svg>
+        </div>
+        <div class="guide-arrow-text" id="guide-arrow-text">🎯 NEXT BOT · 12m</div>
+      </div>
+
+      <!-- Top Center (below Guide Arrow): Boss Health Bar during Boss Showdown -->
       <div class="boss-bar-wrap hidden" id="boss-bar-wrap">
         <div class="boss-name" id="boss-name">👑 OVERLORD MEGA-BOT</div>
         <div class="boss-bar-track">
@@ -31,7 +40,7 @@
         </div>
       </div>
 
-      <!-- Top Right: Controls + BIG Kid-Readable Minimap Radar + Compact Skillshot Feed -->
+      <!-- Top Right: Vertical Controls + BIG Kid-Readable Minimap Radar + Compact Skillshot Feed -->
       <div class="hud-top-right">
         <div class="top-right-row">
           <div class="hud-mini-btns">
@@ -45,10 +54,10 @@
             <canvas id="minimap-canvas" width="220" height="180"></canvas>
             <div class="minimap-legend" aria-label="Map Legend">
               <span>🟢You</span>
+              <span>🐾Pet</span>
               <span>🔴Bot</span>
-              <span>🟠Beast</span>
               <span>🔷Lift</span>
-              <span>⭐Loot</span>
+              <span>🎁Loot</span>
               <span>🏁Exit</span>
             </div>
           </div>
@@ -68,28 +77,37 @@
         <span class="ab-pip ready" id="pip-kick" title="R-Click / X: Rocket Kick &amp; Bounce Shots">🥾</span>
       </div>
 
-      <!-- Bottom-Center Kid Coach & Action Callouts -->
+      <!-- Bottom-Center Pet Swap Prompt, Coach Bubble & Action Callouts -->
       <div class="bottom-feed">
+        <div class="pet-prompt hidden" id="pet-prompt">🐾 Pack Full! Press [F] to swap pet or grab 🎒 Pack +1!</div>
         <div class="combo-banner hidden" id="combo-banner">🔥 3x SUPER COMBO! 🔥</div>
-        <div class="unlock-toast hidden" id="unlock-toast">⚡ WAVE INBOUND!</div>
+        <div class="unlock-toast hidden" id="unlock-toast">🐾 NEW PET ADOPTED!</div>
         <div class="mascot-bubble hidden" id="mascot-bubble">
-          <span class="mascot-face" id="mascot-face">🤖</span>
-          <span class="mascot-text" id="mascot-text">Blast the bots and check your Big Map!</span>
+          <span class="mascot-face" id="mascot-face">🐾</span>
+          <span class="mascot-text" id="mascot-text">Follow the Big Arrow and adopt friendly Animal Companions!</span>
         </div>
       </div>
 
       <!-- Bottom Perimeter HUD -->
       <div class="hud-bottom">
-        <div class="slim-panel stats-panel">
-          <div class="hearts-row" id="hearts-row"></div>
-          <div class="score-row">
-            <span id="shield-badge" class="hidden" title="Plasma Shield">🛡️ <b id="shield-val">0</b></span>
-            <span id="turbo-badge" class="hidden" title="2x Power Overdrive">🔥 <b id="turbo-val">0s</b></span>
-            <span id="freeze-badge" class="hidden" title="Monsters Frozen Solid!">❄️ <b id="freeze-val">0s</b></span>
-            <span title="Total Score">⭐ <b id="score-val">0</b></span>
-            <span title="Bots Blasted">🤖 <b id="cheered-val">0/0</b></span>
-            <span title="Beasts Blasted">🐾 <b id="critters-val">0/0</b></span>
-            <span title="Secret Treasure Stars">🌟 <b id="secrets-val">0/2</b></span>
+        <div class="bottom-left-stack">
+          <!-- Pet Pack Roster Bar (Start 1 slot -> Expand up to 5 + Upgrade Lv.1-5!) -->
+          <div class="slim-panel pet-pack-bar" id="pet-pack-bar" title="Your Animal Companions fighting alongside you! Find 🎒 Pack +1 to expand up to 5 and 🍖 Pet Upgrade to level them up!">
+            <span class="pet-pack-title" id="pet-pack-title">🐾 PACK 0/1</span>
+            <div class="pet-slots" id="pet-slots"></div>
+          </div>
+
+          <div class="slim-panel stats-panel">
+            <div class="hearts-row" id="hearts-row"></div>
+            <div class="score-row">
+              <span id="shield-badge" class="hidden" title="Plasma Shield">🛡️ <b id="shield-val">0</b></span>
+              <span id="turbo-badge" class="hidden" title="2x Power Overdrive">🔥 <b id="turbo-val">0s</b></span>
+              <span id="freeze-badge" class="hidden" title="Monsters Frozen Solid!">❄️ <b id="freeze-val">0s</b></span>
+              <span title="Total Score">⭐ <b id="score-val">0</b></span>
+              <span title="Bots Cleared">🤖 <b id="cheered-val">0/0</b></span>
+              <span title="Mystery Chests Opened">🎁 <b id="chests-val">0/0</b></span>
+              <span title="Secret Treasure Stars">🌟 <b id="secrets-val">0/2</b></span>
+            </div>
           </div>
         </div>
 
@@ -99,7 +117,7 @@
         </div>
 
         <div class="slim-panel quick-hint-pill">
-          <span><b>R-Click/X</b> Kick &amp; Bounce • <b>Shift</b> Dash • <b>C</b> Hop • <b>H</b> Hint</span>
+          <span><b>R-Click/X</b> Kick &amp; Bounce • <b>Shift</b> Dash • <b>F</b> Swap Pet • <b>H</b> Hint</span>
         </div>
       </div>
     </div>
@@ -107,19 +125,19 @@
     <!-- Kid-Friendly Title Screen Overlay -->
     <div id="title-screen" class="overlay-screen">
       <div class="title-card">
-        <div class="title-pill">⚡ SUPER-FAST 3D CARTOON BLASTER · 8 AWESOME WEAPONS · SECRET WATERFALL LOOT! 💥</div>
+        <div class="title-pill">🐾 3D CARTOON ADVENTURE BLASTER · ADOPT &amp; UPGRADE PETS · EXPLORE SECRETS! 🌊</div>
         <h1 class="game-logo">TOON BOOM! <span>3D</span></h1>
         <p class="subtitle">
-          Jump straight into action! Swap between <b>8 unlocked super-blasters</b>, blow up <b>Red Blast Barrels</b>,
-          <b>Rocket-Kick</b> bots &amp; bounce enemy lasers right back, ride the glowing <b>Sky Lift</b> to Floor 2,
-          and search for the <b>Secret Waterfall Treasure Stash</b> in every arena!
+          Explore 3 colorful open cartoon worlds with <b>8 awesome blasters</b> and your own loyal <b>Animal Companion Pack</b>!
+          Follow the <b>Big Guide Arrow</b> to blast slow-shooting bots, discover <b>Mystery Chests</b> &amp; <b>Secret Waterfall Grottos</b>,
+          expand your Pack up to <b>5 Pets</b>, and upgrade them to battle <b>Overlord Mega-Bot</b>!
         </p>
 
-        <!-- Ultra-Clear 3-Step Kid Mission Strip -->
+        <!-- Ultra-Clear 3-Step Kid Adventure Strip -->
         <div class="kid-guide-strip">
-          <div class="guide-step"><b>1. 🎯 BLAST BOTS</b><span>Monsters drop random ❤️ HP, 🛡️ Shields, 🔥 2x Power &amp; ❄️ Freeze Orbs!</span></div>
-          <div class="guide-step"><b>2. 🔷 USE BIG MAP &amp; LIFT</b><span>Track every bot on the Big Map &amp; ride the Blue Lift to clear Floor 2!</span></div>
-          <div class="guide-step"><b>3. 🌊 WATERFALL SECRET</b><span>Spot a shimmering Blue Waterfall wall? Walk right through for hidden treasure!</span></div>
+          <div class="guide-step"><b>1. 🐾 ADOPT &amp; UPGRADE PETS</b><span>Walk up to wild 🐶🦊🦉🐼🐉🦙 to adopt! Grab 🎒 Pack +1 (up to 5!) &amp; 🍖 Pet Level-Ups!</span></div>
+          <div class="guide-step"><b>2. 🧭 FOLLOW THE BIG ARROW</b><span>The glowing top Arrow + Big Map guide you to every Bot, the Blue Lift &amp; the Gold Exit!</span></div>
+          <div class="guide-step"><b>3. 🌊 EXPLORE FOR SURPRISES</b><span>Open 🎁 Mystery Chests &amp; walk through Shimmering Blue Waterfalls for rare Dragons &amp; loot!</span></div>
         </div>
 
         <div class="weapon-preview-strip">
@@ -134,7 +152,7 @@
         </div>
 
         <div class="stage-picker">
-          <span class="picker-label">Choose Your Arena:</span>
+          <span class="picker-label">Choose Your Adventure World:</span>
           <div class="stage-pills" id="stage-pills">
             <button class="stage-pill active" data-stage="0">1. ⚡ Neon Cyber Arena</button>
             <button class="stage-pill" data-stage="1">2. 🌋 Volcano Fortress</button>
@@ -143,17 +161,17 @@
         </div>
 
         <div class="title-actions">
-          <button id="btn-play" class="big-play-btn">🔥 PLAY NOW &amp; BLAST!</button>
-          <label class="toggle-chip" title="Spawn extra monster waves right away for super challenge!">
+          <button id="btn-play" class="big-play-btn">🐾 START ADVENTURE!</button>
+          <label class="toggle-chip" title="Add 3 bonus bots per stage for extra action!">
             <input type="checkbox" id="chk-swarm-mode" />
-            <span>🔥 Extra Monster Swarm!</span>
+            <span>🔥 Extra Challenge (+3 Bots)</span>
           </label>
         </div>
 
         <div class="controls-grid">
           <div><b>W A S D</b> / <b>↑ ↓</b>: Move • <b>Shift</b>: 💨 Dash • <b>C</b>: Hop</div>
-          <div><b>Left-Click / Space</b>: Shoot • <b>Right-Click / X</b>: 🥾 Kick &amp; Bounce Lasers!</div>
-          <div><b>1 – 8</b> / <b>Scroll</b>: Switch 8 Blasters • <b>Q E</b> / <b>Mouse</b>: Look Around</div>
+          <div><b>Left-Click / Space</b>: Shoot • <b>Right-Click / X</b>: 🥾 Kick &amp; Bounce Shots!</div>
+          <div><b>1 – 8</b> / <b>Scroll</b>: Switch 8 Blasters • <b>F</b>: Swap Pet when Pack Full</div>
           <div><b>Tab</b>: Big Map • <b>H</b>: Hint • <b>P</b>: Pause • <b>M</b>: Sound</div>
         </div>
       </div>
@@ -162,20 +180,20 @@
     <!-- Stage Clear Overlay -->
     <div id="stage-clear-screen" class="overlay-screen hidden">
       <div class="modal-card bounce-in">
-        <div class="modal-emoji" id="clear-emoji">💥</div>
+        <div class="modal-emoji" id="clear-emoji">🐾⚡🏆</div>
         <h2 id="clear-title">ARENA CLEARED!</h2>
-        <p id="clear-desc">Every rogue bot and beast across both floors is scrapped!</p>
+        <p id="clear-desc">You and your Pet Pack cleared every bot and found awesome surprises!</p>
         <div class="clear-stats" id="clear-stats"></div>
-        <button id="btn-next-stage" class="big-play-btn">NEXT ARENA ➡️</button>
+        <button id="btn-next-stage" class="big-play-btn">NEXT WORLD ➡️</button>
       </div>
     </div>
 
     <!-- Victory Overlay -->
     <div id="victory-screen" class="overlay-screen hidden">
       <div class="modal-card victory-card bounce-in">
-        <div class="modal-emoji">🏆⚡💥</div>
-        <h2>ULTIMATE ARENA CHAMPION!</h2>
-        <p>Overlord Mega-Bot is short-circuited and all 3 arenas are conquered! Awesome blasting!</p>
+        <div class="modal-emoji">🏆🐾⚡</div>
+        <h2>ULTIMATE PET PACK CHAMPION!</h2>
+        <p>You and your upgraded Animal Companions defeated Overlord Mega-Bot and explored all 3 worlds!</p>
         <div class="clear-stats" id="victory-stats"></div>
         <button id="btn-play-again" class="big-play-btn">🔄 PLAY AGAIN!</button>
       </div>
@@ -186,7 +204,7 @@
       <div class="modal-card">
         <div class="modal-emoji">⏸️</div>
         <h2>GAME PAUSED</h2>
-        <p><b>WASD</b> Move • <b>Shift</b> Dash • <b>L-Click/Space</b> Shoot • <b>R-Click/X</b> 🥾 Kick &amp; Bounce Shots • <b>1–8</b> Blasters • <b>H</b> Next Hint</p>
+        <p><b>WASD</b> Move • <b>Shift</b> Dash • <b>L-Click/Space</b> Shoot • <b>R-Click/X</b> 🥾 Kick &amp; Bounce • <b>F</b> Swap Pet • <b>H</b> Hint</p>
         <div class="pause-toggles">
           <label class="toggle-chip">
             <input type="checkbox" id="chk-shake" checked />
@@ -195,7 +213,7 @@
         </div>
         <div class="modal-btn-row">
           <button id="btn-resume" class="big-play-btn">▶️ RESUME</button>
-          <button id="btn-restart-stage" class="secondary-btn">🔁 Restart Arena</button>
+          <button id="btn-restart-stage" class="secondary-btn">🔁 Restart World</button>
           <button id="btn-back-title" class="secondary-btn">🏠 Title Screen</button>
         </div>
       </div>
@@ -204,9 +222,9 @@
     <!-- KO / Reboot Overlay -->
     <div id="nap-screen" class="overlay-screen hidden">
       <div class="modal-card">
-        <div class="modal-emoji">❤️🔋💥</div>
+        <div class="modal-emoji">❤️🐾💥</div>
         <h2>OUT OF HEALTH!</h2>
-        <p>Those bots got you this time — grab random ❤️ Health drops &amp; ❄️ Freeze Orbs and jump right back in!</p>
+        <p>Your Pet Pack is cheering you on! Recharge and jump right back into the adventure!</p>
         <div class="modal-btn-row">
           <button id="btn-retry-stage" class="big-play-btn">⚡ TRY AGAIN!</button>
           <button id="btn-nap-title" class="secondary-btn">🏠 Title Screen</button>
