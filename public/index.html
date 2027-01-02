@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TOON BOOM! 3D — Cartoon Adventure Blaster &amp; Pet Pack!</title>
+  <title>TOON BOOM! 3D — 3D Cartoon Adventure, Ziplines &amp; Pet Pack!</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
@@ -13,12 +13,13 @@
 
     <!-- Ultra-Clear Guided Adventure & Pet Pack HUD -->
     <div id="hud" class="hidden">
-      <!-- Top Left: Plain-English Mission Strip -->
+      <!-- Top Left: Plain-English Mission Strip + Live 3D / 1P Camera Toggle -->
       <div class="hud-top-left">
         <div class="slim-bar">
-          <span class="stage-pill-mini" id="stage-badge">STAGE 1 · EMERALD VALLEY</span>
-          <span class="layer-pill-mini" id="layer-badge">FLOOR 1: EMERALD VALLEY</span>
+          <span class="stage-pill-mini" id="stage-badge">STAGE 1 · EMERALD CANYON</span>
+          <span class="layer-pill-mini" id="layer-badge">FLOOR 1</span>
           <span class="obj-inline" id="objective-text">🎯 Blast 6 Monsters!</span>
+          <button id="btn-cam" class="cam-toggle-pill" title="Switch between Simple 3D Mode and First-Person Shooter (V)">🎥 3D [V]</button>
         </div>
       </div>
 
@@ -56,6 +57,7 @@
               <span>🟢You</span>
               <span>🛡️Pet</span>
               <span>🔴Foe</span>
+              <span>🎢Zip</span>
               <span>🔷Lift</span>
               <span>🎁Loot</span>
               <span>🏁Exit</span>
@@ -84,7 +86,7 @@
         <div class="unlock-toast hidden" id="unlock-toast">🐾 NEW PET ADOPTED!</div>
         <div class="mascot-bubble hidden" id="mascot-bubble">
           <span class="mascot-face" id="mascot-face">🐾</span>
-          <span class="mascot-text" id="mascot-text">Follow the Big Arrow and adopt heroic guarding Animal Companions!</span>
+          <span class="mascot-text" id="mascot-text">Follow the Big Arrow, ride Ziplines &amp; adopt heroic guarding Animal Companions!</span>
         </div>
       </div>
 
@@ -117,7 +119,7 @@
         </div>
 
         <div class="slim-panel quick-hint-pill">
-          <span><b>R-Click/X</b> Kick &amp; Bounce • <b>Shift</b> Dash • <b>F</b> Swap Pet • <b>H</b> Hint</span>
+          <span><b>V</b> 3D/1P • <b>C</b> Hop/Drop Zip • <b>R-Click/X</b> Kick • <b>Shift</b> Dash • <b>F</b> Pet</span>
         </div>
       </div>
     </div>
@@ -125,19 +127,18 @@
     <!-- Kid-Friendly Title Screen Overlay -->
     <div id="title-screen" class="overlay-screen">
       <div class="title-card">
-        <div class="title-pill">🌿 3D SCULPTED WORLDS · HEROIC GUARDING PETS · 6 UNIQUE CARTOON MONSTERS! 🌊</div>
+        <div class="title-pill">🎢 3D CORRIDOR WORLDS · ZIPLINES · HEROIC PETS · 3D / 1P TOGGLE! 🌊</div>
         <h1 class="game-logo">TOON BOOM! <span>3D</span></h1>
         <p class="subtitle">
-          Climb hills, cross bridges over sparkling ponds &amp; magma rivers, and explore hidden <b>Waterfalls</b> with <b>8 blasters</b>!
-          Your loyal <b>Animal Companions</b> actively <b>stand in front of you to shield &amp; deflect enemy shots</b>, fetch loot, and battle
-          <b>Cyber-Rexes, Octo-UFOs, Mecha-Wasps, Crab-Golems, Laser Knights &amp; Star-Striders</b>!
+          Explore winding <b>3D corridors &amp; hills</b>, glide across ponds &amp; magma rivers on <b>3D Ziplines</b>, and discover secret <b>Waterfalls</b>!
+          Play in <b>Simple 3D Mode</b> seeing your animated Jetpack Hero — or toggle <b>First-Person Mode</b> anytime with <b>[V]</b>!
         </p>
 
         <!-- Ultra-Clear 3-Step Kid Adventure Strip -->
         <div class="kid-guide-strip">
-          <div class="guide-step"><b>1. 🛡️ HEROIC GUARDING PETS</b><span>Adopt 🐶🦊🦉🐼🐉🦙! They step in front to SHIELD shots (Lv.3+ deflects!), attack &amp; fetch loot!</span></div>
-          <div class="guide-step"><b>2. ⛰️ HILLS, PONDS &amp; BRIDGES</b><span>Climb up &amp; down 3 sculpted worlds, wade in ponds, cross bridges &amp; follow the Big Arrow!</span></div>
-          <div class="guide-step"><b>3. 🌊 WATERFALLS &amp; CHESTS</b><span>Walk through Shimmering Waterfalls &amp; open 🎁 Chests for 🎒 Pack +1 (up to 5!) &amp; Rare Dragons!</span></div>
+          <div class="guide-step"><b>1. 🎢 CORRIDORS &amp; ZIPLINES</b><span>Climb winding canyon paths, hop onto glowing 🎢 Ziplines to soar over ponds &amp; lava, and blast mid-air!</span></div>
+          <div class="guide-step"><b>2. 🎥 SIMPLE 3D OR 1P FPS</b><span>Default Simple 3D shows your animated Jetpack Hero &amp; blaster! Flip to First-Person anytime with [V]!</span></div>
+          <div class="guide-step"><b>3. 🛡️ HEROIC GUARDING PETS</b><span>Adopt 🐶🦊🦉🐼🐉🦙! They step in front to SHIELD &amp; deflect shots, fetch loot &amp; grow up to a 5-Pet Pack!</span></div>
         </div>
 
         <div class="weapon-preview-strip">
@@ -152,27 +153,31 @@
         </div>
 
         <div class="stage-picker">
-          <span class="picker-label">Choose Your Sculpted Adventure World:</span>
+          <span class="picker-label">Choose Your 3D Adventure World:</span>
           <div class="stage-pills" id="stage-pills">
-            <button class="stage-pill active" data-stage="0">1. 🌿 Emerald Valley</button>
-            <button class="stage-pill" data-stage="1">2. 🌋 Magma Ridge &amp; Oasis</button>
-            <button class="stage-pill" data-stage="2">3. 🚀 Starlight Crater</button>
+            <button class="stage-pill active" data-stage="0">1. 🌿 Emerald Canyon</button>
+            <button class="stage-pill" data-stage="1">2. 🌋 Magma Tunnels</button>
+            <button class="stage-pill" data-stage="2">3. 🚀 Starlight Corridors</button>
           </div>
         </div>
 
         <div class="title-actions">
           <button id="btn-play" class="big-play-btn">🐾 START ADVENTURE!</button>
-          <label class="toggle-chip" title="Add 3 bonus bots per stage for extra action!">
+          <div class="cam-mode-picker" role="group" aria-label="Choose Camera View Mode">
+            <button type="button" class="cam-mode-btn active" data-cam="3d">🎥 Simple 3D</button>
+            <button type="button" class="cam-mode-btn" data-cam="1p">🎯 First-Person</button>
+          </div>
+          <label class="toggle-chip" title="Add 3 bonus monsters per stage for extra action!">
             <input type="checkbox" id="chk-swarm-mode" />
-            <span>🔥 Extra Challenge (+3 Bots)</span>
+            <span>🔥 Extra Monsters</span>
           </label>
         </div>
 
         <div class="controls-grid">
-          <div><b>W A S D</b> / <b>↑ ↓</b>: Move • <b>Shift</b>: 💨 Dash • <b>C</b>: Hop</div>
-          <div><b>Left-Click / Space</b>: Shoot • <b>Right-Click / X</b>: 🥾 Kick &amp; Bounce Shots!</div>
-          <div><b>1 – 8</b> / <b>Scroll</b>: Switch 8 Blasters • <b>F</b>: Swap Pet when Pack Full</div>
-          <div><b>Tab</b>: Big Map • <b>H</b>: Hint • <b>P</b>: Pause • <b>M</b>: Sound</div>
+          <div><b>W A S D</b> / <b>↑ ↓</b>: Move • <b>Shift</b>: 💨 Dash • <b>C</b>: Hop / Drop Zipline</div>
+          <div><b>Left-Click / Space</b>: Blast • <b>Right-Click / X</b>: 🥾 Kick &amp; Bounce Shots!</div>
+          <div><b>V</b>: Switch 🎥 3D / 🎯 1P View • <b>1 – 8</b> / <b>Scroll</b>: 8 Blasters</div>
+          <div><b>F</b>: Swap Pet • <b>Tab</b>: Big Map • <b>H</b>: Hint • <b>P</b>: Pause • <b>M</b>: Sound</div>
         </div>
       </div>
     </div>
@@ -204,8 +209,9 @@
       <div class="modal-card">
         <div class="modal-emoji">⏸️</div>
         <h2>GAME PAUSED</h2>
-        <p><b>WASD</b> Move • <b>Shift</b> Dash • <b>L-Click/Space</b> Shoot • <b>R-Click/X</b> 🥾 Kick &amp; Bounce • <b>F</b> Swap Pet • <b>H</b> Hint</p>
+        <p><b>WASD</b> Move • <b>V</b> Switch 3D / 1P • <b>C</b> Hop / Drop Zip • <b>L-Click/Space</b> Shoot • <b>R-Click/X</b> 🥾 Kick • <b>F</b> Swap Pet</p>
         <div class="pause-toggles">
+          <button type="button" id="btn-pause-cam" class="secondary-btn">🎥 Camera: Simple 3D Mode (Click to Switch)</button>
           <label class="toggle-chip">
             <input type="checkbox" id="chk-shake" checked />
             <span>📳 Explosion Screen Shake</span>

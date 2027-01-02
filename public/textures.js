@@ -1159,7 +1159,7 @@ function drawCartoonProp(ctx, x, y, size, prop, time) {
       ? ['#facc15', '#4ade80', '#38bdf8', '#a855f7', '#f43f5e', '#f97316']
       : ['#475569', '#64748b', '#334155', '#475569', '#1e293b', '#64748b'];
     for (let i = 0; i < colors.length; i++) {
-      const pr = r * (1.38 - i * 0.18) + Math.sin(time * 7 + i) * 3;
+      const pr = Math.max(1, r * (1.38 - i * 0.18) + Math.sin(time * 7 + i) * Math.min(3, r * 0.14));
       ctx.fillStyle = colors[(i + Math.floor(time * 6)) % colors.length];
       ctx.beginPath(); ctx.ellipse(0, 0, pr * 0.84, pr * 1.16, 0, 0, Math.PI * 2); ctx.fill();
     }
@@ -1198,7 +1198,7 @@ function drawCartoonProp(ctx, x, y, size, prop, time) {
     ctx.fillStyle = goingUp ? 'rgba(56, 189, 248, 0.42)' : 'rgba(168, 85, 247, 0.42)';
     ctx.beginPath(); ctx.ellipse(0, archY, r * 1.15, r * 0.95, 0, 0, Math.PI * 2); ctx.fill();
     for (let k = 0; k < 3; k++) {
-      const rr = r * (0.9 - k * 0.24) + Math.sin(spin + k) * r * 0.06;
+      const rr = Math.max(1, r * (0.9 - k * 0.24) + Math.sin(spin + k) * r * 0.06);
       ctx.fillStyle = k === 0 ? glowCol : k === 1 ? '#facc15' : '#ffffff';
       ctx.beginPath(); ctx.ellipse(0, archY, rr * 0.85, rr * 0.72, 0, 0, Math.PI * 2); ctx.fill();
       if (k === 0) ctx.stroke();
@@ -1410,6 +1410,76 @@ function drawCartoonProp(ctx, x, y, size, prop, time) {
       ctx.fillRect(r * 0.42, -r * 0.66, r * 0.2, r * 1.38);
       ctx.beginPath(); ctx.roundRect(-r * 0.22, -r * 0.32, r * 0.44, r * 0.44, r * 0.1); ctx.fill(); ctx.stroke();
       drawPropLabel(ctx, prop.label || '🎁 WALK UP / KICK!', -r * 1.18, size, '#b45309');
+    }
+  } else if (prop.kind === 'zipline_start') {
+    // 🎢 TALL GLOWING ZIPLINE LAUNCH TOWER (Walk up to auto-hook & zip across the map!)
+    const col = prop.color || '#facc15';
+    const pulse = 1 + Math.sin(time * 7 + prop.x) * 0.1;
+    // Base ground ring
+    ctx.fillStyle = 'rgba(250, 204, 21, 0.34)';
+    ctx.beginPath(); ctx.ellipse(0, r * 1.15, r * 1.32 * pulse, r * 0.34, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = col; ctx.lineWidth = Math.max(2, size * 0.032);
+    ctx.beginPath(); ctx.ellipse(0, r * 1.15, r * 1.12 * pulse, r * 0.28, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = '#020617'; ctx.lineWidth = Math.max(2.4, size * 0.042);
+
+    // Twin steel-and-wood gantry legs rising up to overhead pulley crossbar!
+    ctx.fillStyle = '#334155';
+    ctx.beginPath(); ctx.roundRect(-r * 0.78, -r * 1.48, r * 0.28, r * 2.66, r * 0.08); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(r * 0.50, -r * 1.48, r * 0.28, r * 2.66, r * 0.08); ctx.fill(); ctx.stroke();
+    // High-contrast hazard stripes on legs
+    ctx.fillStyle = col;
+    ctx.fillRect(-r * 0.76, -r * 0.55, r * 0.24, r * 0.28);
+    ctx.fillRect(r * 0.52, -r * 0.55, r * 0.24, r * 0.28);
+    ctx.fillRect(-r * 0.76, r * 0.28, r * 0.24, r * 0.28);
+    ctx.fillRect(r * 0.52, r * 0.28, r * 0.24, r * 0.28);
+
+    // Overhead crossbar + glowing chevron launch arch
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath(); ctx.roundRect(-r * 0.96, -r * 1.66, r * 1.92, r * 0.36, r * 0.12); ctx.fill(); ctx.stroke();
+    // Spinning gold pulley wheel & hanging yellow handlebar!
+    ctx.save();
+    ctx.translate(0, -r * 1.18);
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.34, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.rotate(time * 9);
+    ctx.strokeStyle = '#020617'; ctx.lineWidth = Math.max(2, size * 0.03);
+    ctx.beginPath(); ctx.moveTo(-r * 0.26, 0); ctx.lineTo(r * 0.26, 0); ctx.moveTo(0, -r * 0.26); ctx.lineTo(0, r * 0.26); ctx.stroke();
+    ctx.restore();
+    // Hanging zipline handlebar ready for grab!
+    const swing = Math.sin(time * 5 + prop.y) * r * 0.1;
+    ctx.strokeStyle = '#020617'; ctx.lineWidth = Math.max(2.4, size * 0.04);
+    ctx.beginPath(); ctx.moveTo(0, -r * 0.84); ctx.lineTo(swing, -r * 0.34); ctx.stroke();
+    ctx.strokeStyle = '#facc15'; ctx.lineWidth = Math.max(3, size * 0.055);
+    ctx.beginPath(); ctx.moveTo(swing - r * 0.38, -r * 0.34); ctx.lineTo(swing + r * 0.38, -r * 0.34); ctx.stroke();
+    // Animated launch chevron glow
+    const chevOff = Math.sin(time * 8) * r * 0.08;
+    ctx.fillStyle = '#38bdf8';
+    ctx.strokeStyle = '#020617'; ctx.lineWidth = Math.max(2, size * 0.032);
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 0.02 + chevOff); ctx.lineTo(r * 0.32, r * 0.32 + chevOff); ctx.lineTo(-r * 0.32, r * 0.32 + chevOff);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    if (size > 24) {
+      drawPropLabel(ctx, prop.label || '🎢 ZIPLINE!', -r * 2.02, Math.max(size, 44), '#ca8a04', '#020617');
+    }
+  } else if (prop.kind === 'zipline_end') {
+    // 🏁 CUSHIONED ZIPLINE LANDING PAD & ANCHOR PYLON!
+    const col = prop.color || '#38bdf8';
+    // Cushioned target landing mat on the ground
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath(); ctx.ellipse(0, r * 1.12, r * 1.24, r * 0.34, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.ellipse(0, r * 1.12, r * 0.88, r * 0.23, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.ellipse(0, r * 1.12, r * 0.44, r * 0.12, 0, 0, Math.PI * 2); ctx.fill();
+    // Sturdy cable anchor post behind pad
+    ctx.fillStyle = '#475569';
+    ctx.beginPath(); ctx.roundRect(-r * 0.22, -r * 1.26, r * 0.44, r * 2.32, r * 0.1); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.arc(0, -r * 1.14, r * 0.32, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fef08a';
+    ctx.beginPath(); ctx.arc(0, -r * 1.14, r * 0.14, 0, Math.PI * 2); ctx.fill();
+    if (size > 34) {
+      drawPropLabel(ctx, '🏁 ZIP LANDING', -r * 1.66, Math.max(size, 40), '#0369a1', '#ffffff');
     }
   }
 
@@ -2052,6 +2122,258 @@ function drawSpringKick(ctx, w, h, kickAnim) {
   ctx.restore();
 }
 
+// Expressive Animated 3D Cartoon Explorer Hero (Default Simple 3D Mode — Seen from Behind!)
+// Displays running boots, glowing Jetpack with flames, fluttering scarf, all 8 blasters w/ recoil & muzzle flash,
+// Rocket-Kick boot flare, shield/turbo auras, AND overhead Zipline Handlebar + spinning pulley grip!
+function drawCartoonHero(ctx, x, y, size, hero, time) {
+  ctx.save();
+  const r = size * 0.34;
+  const moving = Boolean(hero.isMoving && !hero.onZipline);
+  const dashing = Boolean(hero.dashing);
+  const onZip = Boolean(hero.onZipline);
+  const airH = hero.jumpZ || 0;
+  const walkBob = hero.walkBob || 0;
+  const recoil = hero.recoil || 0;
+  const muzzleFlash = hero.muzzleFlash || 0;
+  const kickAnim = hero.kickAnim || 0;
+  const wId = hero.weaponId || 'plasma';
+  const alpha = hero.alpha != null ? hero.alpha : 1;
+
+  ctx.globalAlpha = Math.max(0.05, Math.min(1, alpha));
+  ctx.translate(x, y);
+
+  // Subtle lean when dashing, zipping, or bobbing while running
+  const runHop = moving ? -Math.abs(Math.sin(walkBob)) * r * 0.16 : 0;
+  const zipSway = onZip ? Math.sin(time * 9) * 0.08 : 0;
+  const bodyTilt = zipSway + (moving ? Math.sin(walkBob) * 0.045 : 0);
+
+  // Ground shadow right under feet (shrinks slightly when jumping/zipping high!)
+  if (!onZip) {
+    const shScale = Math.max(0.42, 1 - airH * 0.35);
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.34)';
+    ctx.beginPath();
+    ctx.ellipse(0, r * 1.4, r * 0.92 * shScale, r * 0.24 * shScale, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.translate(0, runHop);
+  if (bodyTilt !== 0) ctx.rotate(bodyTilt);
+
+  ctx.strokeStyle = '#020617';
+  ctx.lineWidth = Math.max(2.4, size * 0.036);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  // Powerup auras behind hero
+  if (hero.turbo > 0) {
+    ctx.fillStyle = `rgba(249, 115, 22, ${0.28 + Math.sin(time * 18) * 0.1})`;
+    ctx.beginPath(); ctx.arc(0, r * 0.05, r * 1.42, 0, Math.PI * 2); ctx.fill();
+  }
+  if (hero.shield > 0) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.78)';
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+    ctx.lineWidth = Math.max(2.4, size * 0.034);
+    ctx.beginPath(); ctx.arc(0, r * 0.04, r * 1.38, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+
+  // ===== 1. ANIMATED LEGS & CARTOON ADVENTURE BOOTS =====
+  const strideL = onZip ? Math.sin(time * 11) * r * 0.22 : (moving ? Math.sin(walkBob) * r * 0.26 : 0);
+  const strideR = onZip ? -Math.sin(time * 11) * r * 0.22 : -strideL;
+  const footBaseY = onZip ? r * 1.18 : r * 1.06;
+
+  // Left Leg & Boot
+  ctx.fillStyle = '#1e3a8a';
+  ctx.beginPath(); ctx.roundRect(-r * 0.44, r * 0.42, r * 0.34, r * 0.62 + strideL * 0.35, r * 0.12); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#ef4444';
+  ctx.beginPath(); ctx.roundRect(-r * 0.50, footBaseY - r * 0.18 + strideL * 0.42, r * 0.44, r * 0.42, r * 0.14); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#facc15';
+  ctx.fillRect(-r * 0.44, footBaseY + r * 0.10 + strideL * 0.42, r * 0.32, r * 0.09);
+
+  // Right Leg & Boot (flares out as a blazing Rocket-Kick Boot when kickAnim > 0!)
+  if (kickAnim > 0.05) {
+    const k = Math.min(1, kickAnim);
+    ctx.save();
+    ctx.translate(r * 0.26, r * 0.72);
+    ctx.rotate(-0.45 - k * 0.55);
+    ctx.fillStyle = '#f97316';
+    ctx.beginPath(); ctx.ellipse(r * 0.52, 0, r * 0.55 * k, r * 0.28 * k, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath(); ctx.roundRect(-r * 0.12, -r * 0.18, r * 0.68, r * 0.42, r * 0.16); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fef08a';
+    ctx.beginPath(); ctx.arc(r * 0.62, 0, r * 0.26 * k, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  } else {
+    ctx.fillStyle = '#1e3a8a';
+    ctx.beginPath(); ctx.roundRect(r * 0.10, r * 0.42, r * 0.34, r * 0.62 + strideR * 0.35, r * 0.12); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath(); ctx.roundRect(r * 0.06, footBaseY - r * 0.18 + strideR * 0.42, r * 0.44, r * 0.42, r * 0.14); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(r * 0.12, footBaseY + r * 0.10 + strideR * 0.42, r * 0.32, r * 0.09);
+  }
+
+  // ===== 2. TORSO (HEROIC BLUE-AND-WHITE EXPLORER JACKET) =====
+  ctx.fillStyle = hero.hurtFlash > 0 ? '#fecaca' : '#2563eb';
+  ctx.beginPath(); ctx.roundRect(-r * 0.62, -r * 0.42, r * 1.24, r * 0.96, r * 0.28); ctx.fill(); ctx.stroke();
+  // White shoulder armor pauldrons
+  ctx.fillStyle = '#f8fafc';
+  ctx.beginPath(); ctx.roundRect(-r * 0.72, -r * 0.44, r * 0.34, r * 0.38, r * 0.14); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.roundRect(r * 0.38, -r * 0.44, r * 0.34, r * 0.38, r * 0.14); ctx.fill(); ctx.stroke();
+  // Adventure belt + gold buckle
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(-r * 0.58, r * 0.34, r * 1.16, r * 0.16);
+  ctx.fillStyle = '#facc15';
+  ctx.beginPath(); ctx.roundRect(-r * 0.18, r * 0.32, r * 0.36, r * 0.20, r * 0.06); ctx.fill(); ctx.stroke();
+
+  // ===== 3. ARMS (EITHER RAISED GRIPPING OVERHEAD ZIPLINE OR HOLDING BLASTER!) =====
+  if (onZip) {
+    // Both arms stretched UP gripping the glowing Zipline Trolley Handlebar!
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath(); ctx.roundRect(-r * 0.66, -r * 1.48, r * 0.26, r * 1.12, r * 0.12); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(r * 0.40, -r * 1.48, r * 0.26, r * 1.12, r * 0.12); ctx.fill(); ctx.stroke();
+    // Overhead yellow handlebar + spinning gold pulley gripping the 3D Zipline Cable!
+    ctx.strokeStyle = '#020617'; ctx.lineWidth = Math.max(4, size * 0.06);
+    ctx.beginPath(); ctx.moveTo(-r * 0.74, -r * 1.46); ctx.lineTo(r * 0.74, -r * 1.46); ctx.stroke();
+    ctx.strokeStyle = '#facc15'; ctx.lineWidth = Math.max(2.6, size * 0.036);
+    ctx.beginPath(); ctx.moveTo(-r * 0.72, -r * 1.46); ctx.lineTo(r * 0.72, -r * 1.46); ctx.stroke();
+    ctx.strokeStyle = '#020617'; ctx.lineWidth = Math.max(2.4, size * 0.036);
+    // Connecting stem + pulley wheel + flying electric glide sparks!
+    ctx.fillStyle = '#334155';
+    ctx.beginPath(); ctx.roundRect(-r * 0.12, -r * 1.88, r * 0.24, r * 0.44, r * 0.08); ctx.fill(); ctx.stroke();
+    ctx.save();
+    ctx.translate(0, -r * 1.94);
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.28, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.rotate(time * 24);
+    ctx.beginPath(); ctx.moveTo(-r * 0.20, 0); ctx.lineTo(r * 0.20, 0); ctx.moveTo(0, -r * 0.20); ctx.lineTo(0, r * 0.20); ctx.stroke();
+    ctx.restore();
+    // Bright cable glide sparks shooting behind the pulley!
+    for (let s = 0; s < 3; s++) {
+      const spX = Math.sin(time * 26 + s * 2.1) * r * 0.46;
+      const spY = -r * 1.88 - Math.abs(Math.cos(time * 22 + s)) * r * 0.32;
+      ctx.fillStyle = s % 2 === 0 ? '#fef08a' : '#38bdf8';
+      ctx.beginPath(); ctx.arc(spX, spY, Math.max(2.2, r * 0.11), 0, Math.PI * 2); ctx.fill();
+    }
+  } else {
+    // Left balancing arm
+    const armSwing = moving ? -Math.sin(walkBob) * r * 0.16 : 0;
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath(); ctx.roundRect(-r * 0.84, -r * 0.24 + armSwing * 0.5, r * 0.28, r * 0.68, r * 0.12); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath(); ctx.arc(-r * 0.70, r * 0.46 + armSwing * 0.5, r * 0.16, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+
+  // Right Arm + Active 3D Blaster (even usable mid-zipline on right side!)
+  const wColors = {
+    plasma: ['#0284c7', '#38bdf8'],
+    shotgun: ['#dc2626', '#475569'],
+    rocket: ['#dc2626', '#facc15'],
+    minigun: ['#1e293b', '#facc15'],
+    saw: ['#0f172a', '#22d3ee'],
+    railgun: ['#6d28d9', '#38bdf8'],
+    cluster: ['#ea580c', '#facc15'],
+    bfg: ['#15803d', '#4ade80'],
+  };
+  const [wc1, wc2] = wColors[wId] || wColors.plasma;
+  const gunX = r * 0.78;
+  const gunY = (onZip ? -r * 0.46 : -r * 0.22) + recoil * r * 0.28;
+  ctx.save();
+  ctx.translate(gunX, gunY);
+  // Muzzle flash star right at top of blaster barrel!
+  if (muzzleFlash > 0.04) {
+    ctx.save();
+    ctx.translate(r * 0.12, -r * 0.66);
+    ctx.rotate(time * 28);
+    const fr = r * (wId === 'bfg' ? 0.65 : wId === 'rocket' || wId === 'shotgun' ? 0.54 : 0.42) * muzzleFlash;
+    ctx.fillStyle = wId === 'bfg' ? '#4ade80' : (wId === 'plasma' || wId === 'railgun' ? '#38bdf8' : '#fef08a');
+    ctx.beginPath();
+    for (let k = 0; k < 10; k++) {
+      const rr = k % 2 === 0 ? fr : fr * 0.45;
+      const a = (k * Math.PI) / 5;
+      if (k === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    }
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+  // Right armored glove holding the blaster
+  if (!onZip) {
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath(); ctx.roundRect(-r * 0.20, r * 0.02, r * 0.28, r * 0.56, r * 0.12); ctx.fill(); ctx.stroke();
+  }
+  // Distinct cartoon blaster silhouette!
+  const gunW = wId === 'bfg' || wId === 'rocket' ? r * 0.48 : r * 0.36;
+  const gunH = wId === 'railgun' || wId === 'minigun' ? r * 0.92 : r * 0.78;
+  ctx.fillStyle = wc1;
+  ctx.beginPath(); ctx.roundRect(-gunW * 0.35, -gunH * 0.72, gunW, gunH, r * 0.12); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = wc2;
+  ctx.beginPath(); ctx.roundRect(-gunW * 0.24, -gunH * 0.86, gunW * 0.78, gunH * 0.34, r * 0.08); ctx.fill(); ctx.stroke();
+  ctx.restore();
+
+  // ===== 4. GLOWING JETPACK ON HERO'S BACK (FLARES ON DASH / HOP / ZIPLINE!) =====
+  const jetFlames = dashing || airH > 0.10 || onZip;
+  if (jetFlames) {
+    const fl = r * (dashing ? 0.85 : 0.62) * (0.85 + Math.sin(time * 38) * 0.18);
+    for (const nx of [-r * 0.26, r * 0.26]) {
+      ctx.fillStyle = dashing ? '#38bdf8' : '#f97316';
+      ctx.beginPath();
+      ctx.moveTo(nx - r * 0.14, r * 0.34);
+      ctx.lineTo(nx, r * 0.34 + fl);
+      ctx.lineTo(nx + r * 0.14, r * 0.34);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.moveTo(nx - r * 0.07, r * 0.34);
+      ctx.lineTo(nx, r * 0.34 + fl * 0.62);
+      ctx.lineTo(nx + r * 0.07, r * 0.34);
+      ctx.closePath(); ctx.fill();
+    }
+  }
+  // Twin jetpack canisters + central glowing energy core
+  ctx.fillStyle = '#e2e8f0';
+  ctx.beginPath(); ctx.roundRect(-r * 0.44, -r * 0.30, r * 0.34, r * 0.64, r * 0.14); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.roundRect(r * 0.10, -r * 0.30, r * 0.34, r * 0.64, r * 0.14); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#334155';
+  ctx.fillRect(-r * 0.38, r * 0.26, r * 0.22, r * 0.14);
+  ctx.fillRect(r * 0.16, r * 0.26, r * 0.22, r * 0.14);
+  ctx.fillStyle = '#0284c7';
+  ctx.beginPath(); ctx.roundRect(-r * 0.16, -r * 0.18, r * 0.32, r * 0.42, r * 0.1); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = jetFlames ? '#fef08a' : '#38bdf8';
+  ctx.beginPath(); ctx.arc(0, r * 0.03, r * 0.12, 0, Math.PI * 2); ctx.fill();
+
+  // Fluttering Red/Gold Adventure Scarf flowing behind neck!
+  const scarfWave = Math.sin(time * (dashing || onZip ? 24 : 9)) * r * 0.18;
+  ctx.fillStyle = '#ef4444';
+  ctx.beginPath();
+  ctx.moveTo(-r * 0.34, -r * 0.46);
+  ctx.quadraticCurveTo(-r * 0.12, -r * 0.22 + scarfWave, -r * 0.56, r * 0.06 + scarfWave * 1.2);
+  ctx.lineTo(-r * 0.34, r * 0.16 + scarfWave);
+  ctx.quadraticCurveTo(0, -r * 0.18 + scarfWave * 0.5, r * 0.34, -r * 0.46);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+
+  // ===== 5. ROUND CARTOON EXPLORER HELMET (SEEN FROM BEHIND) =====
+  // Antenna bobbing on top
+  const antWave = Math.sin(time * 8 + walkBob) * r * 0.1;
+  ctx.beginPath(); ctx.moveTo(0, -r * 1.06); ctx.lineTo(antWave, -r * 1.32); ctx.stroke();
+  ctx.fillStyle = '#facc15';
+  ctx.beginPath(); ctx.arc(antWave, -r * 1.34, r * 0.13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  // Yellow ear-pods on helmet sides
+  ctx.fillStyle = '#facc15';
+  ctx.beginPath(); ctx.roundRect(-r * 0.68, -r * 0.90, r * 0.20, r * 0.34, r * 0.08); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.roundRect(r * 0.48, -r * 0.90, r * 0.20, r * 0.34, r * 0.08); ctx.fill(); ctx.stroke();
+  // Main vibrant electric-blue helmet dome
+  ctx.fillStyle = '#0284c7';
+  ctx.beginPath(); ctx.arc(0, -r * 0.78, r * 0.56, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  // Sleek white center racing stripe + glowing cyan rear visor trim
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath(); ctx.roundRect(-r * 0.12, -r * 1.32, r * 0.24, r * 0.72, r * 0.08); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#38bdf8';
+  ctx.beginPath(); ctx.roundRect(-r * 0.44, -r * 0.68, r * 0.88, r * 0.18, r * 0.08); ctx.fill(); ctx.stroke();
+
+  ctx.restore();
+}
+
 window.CartoonArt = {
   TEX_SIZE,
   buildWallTextures,
@@ -2059,6 +2381,7 @@ window.CartoonArt = {
   drawBlockyCritter,
   drawAnimalCompanion,
   drawCartoonProp,
+  drawCartoonHero,
   drawProjectile,
   drawShockwave,
   drawWeaponViewmodel,

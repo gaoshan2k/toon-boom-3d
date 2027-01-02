@@ -372,6 +372,31 @@ class CartoonAudio {
     this.playTone(320, 960, 0.14, 'triangle', 0.1, 0.04);
   }
 
+  playZiplineStart() {
+    // Crisp metallic pulley latch CLACK + thrilling rising wind whoosh!
+    this.playTone(420, 1260, 0.14, 'triangle', 0.14);
+    this.playTone(740, 1580, 0.16, 'sine', 0.11, 0.04);
+    this.playNoise(0.22, 0.14, 2100, 0.02);
+  }
+
+  playZiplineTick(progress = 0) {
+    // Fast mechanical cable-wheel whirring tick that rises subtly along the glide!
+    const f = 560 + Math.min(1, progress) * 280;
+    this.playTone(f, f * 1.12, 0.04, 'triangle', 0.06);
+    this.playNoise(0.035, 0.045, 2400);
+  }
+
+  playZiplineLand() {
+    // Cushioned springy landing fanfare chime!
+    this.playTone(523.25, 783.99, 0.11, 'triangle', 0.13);
+    this.playTone(783.99, 1046.5, 0.13, 'sine', 0.12, 0.05);
+  }
+
+  playCamToggle(is3D = true) {
+    // Clean arcade swoosh click when switching between 3D Mode and First-Person Shooter!
+    this.playTone(is3D ? 440 : 660, is3D ? 720 : 440, 0.09, 'triangle', 0.11);
+  }
+
   playVictory() {
     const melody = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5, 1318.5, 1567.98];
     melody.forEach((f, i) => {

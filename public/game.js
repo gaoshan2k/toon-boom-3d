@@ -1,6 +1,6 @@
-// TOON BOOM! 3D v11 — Sculpted 2.5D Cartoon Worlds, Heroic Guarding Pet Pack & 6 Unique Cartoon Monsters!
-// Rolling up/down terrain hills, sparkling ponds, bridges, magma rivers, secret walk-through waterfalls,
-// pets that stand IN FRONT to shield/deflect shots, attack, fetch loot & scout, plus 6 unique monsters!
+// TOON BOOM! 3D v12 — Multi-Chamber Corridor Worlds, 3D Ziplines, Simple 3D / 1P Toggle & Heroic Pet Pack!
+// Winding corridors, rolling up/down terrain, ponds, bridges, magma rivers, secret waterfalls, 9 interactive 3D ziplines,
+// default Simple 3D third-person Jetpack Hero + instant First-Person [V] toggle, guarding pets & 6 unique monsters!
 (() => {
   const canvas = document.getElementById('game-canvas');
   const ctx = canvas.getContext('2d');
@@ -70,6 +70,8 @@
   const weaponsBar = document.getElementById('weapons-bar');
   const minimapFrame = document.getElementById('minimap-frame');
   const minimapLabel = document.getElementById('minimap-label');
+  const btnCam = document.getElementById('btn-cam');
+  const btnPauseCam = document.getElementById('btn-pause-cam');
   const crosshair = document.getElementById('crosshair');
   const pipDash = document.getElementById('pip-dash');
   const pipKick = document.getElementById('pip-kick');
@@ -78,6 +80,8 @@
 
   // Game State
   let mode = 'title';
+  let cameraMode = '3d'; // Default: Simple 3D Mode (Third-Person Chase Hero)! Toggleable anytime to '1p' First-Person!
+  let camState = { x: 3.0, y: 8.5, dist: 1.85, eyeH: 1.12 };
   let selectedStartStage = 0;
   let stageIndex = 0;
   let stage = null;
@@ -93,6 +97,7 @@
     shield: 1,
     turboTimer: 0,
     walkBob: 0,
+    isMoving: false,
     invuln: 0,
     bonkShake: 0,
     camShake: 0,
@@ -114,6 +119,9 @@
     launchVx: 0,
     launchVy: 0,
     strafeRoll: 0,
+    zipline: null,
+    ziplineCooldown: 0,
+    ziplineTickTimer: 0,
   };
 
   let currentWeaponIdx = 0;
@@ -172,6 +180,95 @@
   let lastMouseX = 0;
   let time = 0;
   let lastTs = 0;
+
+  function syncCameraButtons() {
+    const is3D = cameraMode === '3d';
+    if (btnCam) {
+      btnCam.textContent = is3D ? '🎥 3D [V]' : '🎯 1P [V]';
+      btnCam.classList.toggle('mode-1p', !is3D);
+    }
+    if (btnPauseCam) {
+      btnPauseCam.textContent = is3D
+        ? '🎥 Camera: Simple 3D Mode (Switch to 1P)'
+        : '🎯 Camera: First-Person Mode (Switch to 3D)';
+    }
+    document.querySelectorAll('.cam-mode-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.cam === cameraMode);
+    });
+  }
+
+  function setCameraMode(nextMode, silent = false) {
+    const target = nextMode === '1p' ? '1p' : '3d';
+    const changed = target !== cameraMode;
+    cameraMode = target;
+    syncCameraButtons();
+    if (stage) updateCamera(1.0, true);
+    if (changed && !silent) {
+      audio.playCamToggle(cameraMode === '3d');
+      if (mode === 'playing') {
+        showToast(
+          cameraMode === '3d'
+            ? '🎥 SIMPLE 3D MODE — SEE YOUR HERO IN 3D!'
+            : '🎯 FIRST-PERSON SHOOTER MODE!',
+          2.0
+        );
+      }
+    }
+  }
+
+  function getZiplineHeight(z, t, lIdx = layerIndex) {
+    const h1 = getCellHeight(Math.floor(z.x1), Math.floor(z.y1), lIdx) + 1.20;
+    const h2 = getCellHeight(Math.floor(z.x2), Math.floor(z.y2), lIdx) + 1.03;
+    const sag = 0.20 * 4 * t * (1 - t);
+    return h1 + (h2 - h1) * t - sag;
+  }
+
+  function updateCamera(dt = 0.016, snap = false) {
+    const baseH = player.terrainZ + player.jumpZ * 0.44;
+    if (cameraMode === '1p') {
+      camState.dist = 0;
+      camState.x = player.x;
+      camState.y = player.y;
+      camState.eyeH = baseH + 0.54;
+      return;
+    }
+    const maxDist = player.zipline ? 2.05 : 1.85;
+    const backX = -Math.cos(player.angle);
+    const backY = -Math.sin(player.angle);
+    const sideX = -backY * 0.20;
+    const sideY = backX * 0.20;
+    const wallPad = 0.30;
+    let safeDist = maxDist;
+    for (let d = 0.08; d <= maxDist + wallPad; d += 0.06) {
+      const cx = player.x + backX * d;
+      const cy = player.y + backY * d;
+      if (
+        isWall(cx, cy, layerIndex) ||
+        isWall(cx + sideX, cy + sideY, layerIndex) ||
+        isWall(cx - sideX, cy - sideY, layerIndex)
+      ) {
+        safeDist = Math.max(0, d - wallPad);
+        break;
+      }
+    }
+    if (snap || safeDist < camState.dist) {
+      camState.dist = safeDist;
+    } else {
+      camState.dist += (safeDist - camState.dist) * Math.min(1, dt * 8.5);
+    }
+    camState.x = player.x + backX * camState.dist;
+    camState.y = player.y + backY * camState.dist;
+
+    const blend3d = Math.max(0, Math.min(1, (camState.dist - 0.50) / 0.85));
+    const camLift = player.zipline ? 0.78 : 0.64;
+    const camFloorH = getTerrainHeight(camState.x, camState.y, layerIndex);
+    const targetEyeH = Math.max(baseH + 0.54 + camLift * blend3d, camFloorH + 0.42);
+    if (snap) {
+      camState.eyeH = targetEyeH;
+    } else {
+      camState.eyeH += (targetEyeH - camState.eyeH) * Math.min(1, dt * 14);
+    }
+  }
 
   function curLayer() {
     return layersState[layerIndex];
@@ -232,8 +329,8 @@
     }, 2400);
   }
 
-  function spawnBeam(x1, y1, x2, y2, color = '#38bdf8', coreColor = '#ffffff', width = 6, life = 0.24) {
-    beams.push({ x1, y1, x2, y2, color, coreColor, width, life, maxLife: life });
+  function spawnBeam(x1, y1, x2, y2, color = '#38bdf8', coreColor = '#ffffff', width = 6, life = 0.24, z1 = 0) {
+    beams.push({ x1, y1, x2, y2, z1, color, coreColor, width, life, maxLife: life });
   }
 
   function spawnShockwave(x, y, scale = 1.6, color = '#facc15', life = 0.34) {
@@ -403,7 +500,8 @@
         <span class="ws-key">${wp.key}</span>
         <span class="ws-emoji">${wp.emoji}</span>
       `;
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', (e) => {
+        e.currentTarget.blur();
         if (mode === 'playing') selectWeapon(idx);
       });
       weaponsBar.appendChild(btn);
@@ -467,6 +565,34 @@
         p.x = player.x;
         p.y = player.y;
       }
+    });
+  }
+
+  function rescuePetsFromLava() {
+    const slotAngles = [-0.42, 0.42, -0.74, 0.74, 1.02];
+    pets.forEach((p, idx) => {
+      if (p.layer !== layerIndex) return;
+      const isFlyer = p.species === 'owl' || p.species === 'dragon';
+      if (isFlyer) return;
+      if (getCellBiome(Math.floor(p.x), Math.floor(p.y), layerIndex) !== 'l') return;
+      const ang = player.angle + (slotAngles[idx] ?? 0.5);
+      let placed = false;
+      for (const dist of [1.65, 1.15, 0.65]) {
+        const tx = player.x + Math.cos(ang) * dist;
+        const ty = player.y + Math.sin(ang) * dist;
+        if (!isWall(tx, ty, layerIndex) && getCellBiome(Math.floor(tx), Math.floor(ty), layerIndex) !== 'l') {
+          p.x = tx;
+          p.y = ty;
+          placed = true;
+          break;
+        }
+      }
+      if (!placed) {
+        const safe = findNearestSafeGround(player.x, player.y, layerIndex);
+        p.x = safe.x;
+        p.y = safe.y;
+      }
+      spawnParticles(p.x, p.y, ['#4ade80', '#38bdf8', '#facc15', '#ffffff'], 10);
     });
   }
 
@@ -739,11 +865,22 @@
       let targetY = player.y;
       let speedMult = 1.3;
 
+      const isZiplining = Boolean(player.zipline);
       const hasCombatThreat = Boolean(incomingProj || nearestThreat);
       const dropSafeForPet = Boolean(nearestDrop && (isFlyer || getCellBiome(Math.floor(nearestDrop.x), Math.floor(nearestDrop.y)) !== 'l'));
-      const canFetch = Boolean(dropSafeForPet && !nearestDrop.collected && (!hasCombatThreat || nearestThreatDist > 7.5) && (idx === 0 || p.species === 'fox'));
+      const canFetch = Boolean(!isZiplining && dropSafeForPet && !nearestDrop.collected && (!hasCombatThreat || nearestThreatDist > 7.5) && (idx === 0 || p.species === 'fox'));
 
-      if (hasCombatThreat && !canFetch) {
+      if (isZiplining) {
+        // SOAR ALONGSIDE HERO ON ZIPLINE! Pets fly effortlessly beside you over ponds & magma!
+        p.aiState = 'scout';
+        const zipAng = player.zipline.dirAng;
+        const sideSign = idx % 2 === 0 ? -1 : 1;
+        const sideDist = 1.05 + Math.floor(idx / 2) * 0.6;
+        const aheadDist = 1.2 - idx * 0.25;
+        targetX = player.x + Math.cos(zipAng) * aheadDist - Math.sin(zipAng) * sideSign * sideDist;
+        targetY = player.y + Math.sin(zipAng) * aheadDist + Math.cos(zipAng) * sideSign * sideDist;
+        speedMult = 2.8;
+      } else if (hasCombatThreat && !canFetch) {
         p.aiState = (p.attackAnim || 0) > 0.05 ? 'attack' : 'guard';
 
         // Priority 1: Actively step into an approaching enemy shot's flight path to SHIELD-BLOCK / DEFLECT it!
@@ -797,13 +934,14 @@
       }
 
       // If target sits inside a wall or magma (for ground pets), gently pull target back toward player!
-      if (isWall(targetX, targetY) || (!isFlyer && getCellBiome(Math.floor(targetX), Math.floor(targetY)) === 'l')) {
+      const canFlyNow = isFlyer || isZiplining;
+      if (isWall(targetX, targetY) || (!canFlyNow && getCellBiome(Math.floor(targetX), Math.floor(targetY)) === 'l')) {
         const pullAng = Math.atan2(targetY - player.y, targetX - player.x);
         let foundSafe = false;
         for (const rTry of [1.8, 1.35, 0.9]) {
           const rx = player.x + Math.cos(pullAng) * rTry;
           const ry = player.y + Math.sin(pullAng) * rTry;
-          if (!isWall(rx, ry) && (isFlyer || getCellBiome(Math.floor(rx), Math.floor(ry)) !== 'l')) {
+          if (!isWall(rx, ry) && (canFlyNow || getCellBiome(Math.floor(rx), Math.floor(ry)) !== 'l')) {
             targetX = rx; targetY = ry; foundSafe = true; break;
           }
         }
@@ -816,7 +954,7 @@
         const catchAng = player.angle + (scoutOffsets[idx] ?? 0.5);
         const safeX = player.x + Math.cos(catchAng) * 1.45;
         const safeY = player.y + Math.sin(catchAng) * 1.45;
-        const safeSpot = !isWall(safeX, safeY) && (isFlyer || getCellBiome(Math.floor(safeX), Math.floor(safeY)) !== 'l');
+        const safeSpot = !isWall(safeX, safeY) && (canFlyNow || getCellBiome(Math.floor(safeX), Math.floor(safeY)) !== 'l');
         p.x = safeSpot ? safeX : player.x;
         p.y = safeSpot ? safeY : player.y;
         spawnParticles(p.x, p.y, ['#4ade80', '#38bdf8', '#ffffff'], 10);
@@ -853,8 +991,10 @@
         const pad = 0.25;
         const nextX = p.x + mx;
         const nextY = p.y + my;
-        if (!isWall(nextX + Math.sign(mx) * pad, p.y) && (isFlyer || getCellBiome(Math.floor(nextX), Math.floor(p.y)) !== 'l')) p.x = nextX;
-        if (!isWall(p.x, nextY + Math.sign(my) * pad) && (isFlyer || getCellBiome(Math.floor(p.x), Math.floor(nextY)) !== 'l')) p.y = nextY;
+        const alreadyOnLava = getCellBiome(Math.floor(p.x), Math.floor(p.y)) === 'l';
+        const allowLava = canFlyNow || alreadyOnLava;
+        if (!isWall(nextX + Math.sign(mx) * pad, p.y) && (allowLava || getCellBiome(Math.floor(nextX), Math.floor(p.y)) !== 'l')) p.x = nextX;
+        if (!isWall(p.x, nextY + Math.sign(my) * pad) && (allowLava || getCellBiome(Math.floor(p.x), Math.floor(nextY)) !== 'l')) p.y = nextY;
       }
 
       // Companion Combat AI: lock onto nearest visible monster (waterfall blocks LOS fairly!), lunge forward & fire bolts!
@@ -962,31 +1102,31 @@
   }
 
   function getSmartHint() {
-    if (!portal) return 'Follow the Big Arrow, adopt Animal Companions, and explore for surprises!';
+    if (!portal) return 'Follow the Big Arrow, ride Ziplines, adopt Animal Companions & explore!';
     if (portal.unlocked) {
       return layerIndex === portal.layer
-        ? '🏁 ALL BOTS CLEARED! Follow the Big Green/Gold Arrow & dashed trail on your Big Map to step into the Exit Portal — or keep exploring Chests & Waterfalls first!'
-        : '🔽 ALL BOTS CLEARED! Follow the Big Purple Arrow to ride the Purple Lift back down to Floor 1, then step into the Exit Portal!';
+        ? '🏁 ALL MONSTERS CLEARED! Follow the Big Green/Gold Arrow & dashed trail on your Big Map to step into the Exit Portal — or keep exploring Chests & Waterfalls first!'
+        : '🔽 ALL MONSTERS CLEARED! Follow the Big Purple Arrow to ride the Purple Lift back down to Floor 1, then step into the Exit Portal!';
     }
     if (pets.length === 0) {
-      return '🐾 PET TIP: Walk right up to any glowing Wild Animal (pink diamond on your Big Map) to adopt it! It will follow you & shoot bots alongside you!';
+      return '🐾 PET TIP: Walk right up to any glowing Wild Animal (pink diamond on your Big Map) to adopt it! It will stand in front to shield you & blast monsters!';
     }
     const remHere = enemies.filter((e) => !e.isCritter && !e.isSummon && !e.cheered && e.layer === layerIndex).length;
     const otherLayer = layerIndex === 0 ? 1 : 0;
     const remOther = enemies.filter((e) => !e.isCritter && !e.isSummon && !e.cheered && e.layer === otherLayer).length;
     if (remHere === 0 && remOther > 0) {
       return otherLayer === 1
-        ? `🔼 FLOOR 1 CLEAR! Follow the Big Cyan Arrow to the glowing BLUE LIFT to reach Floor 2 (${remOther} Bots left & a Sky Chest)!`
-        : `🔽 SKY DECK CLEAR! Follow the Big Purple Arrow to ride the PURPLE LIFT back down to Floor 1 (${remOther} Bots left)!`;
+        ? `🔼 FLOOR 1 CLEAR! Follow the Big Cyan Arrow to the glowing BLUE LIFT to reach Floor 2 (${remOther} Monsters left & a Sky Zipline)!`
+        : `🔽 SKY DECK CLEAR! Follow the Big Purple Arrow to ride the PURPLE LIFT back down to Floor 1 (${remOther} Monsters left)!`;
     }
     const ch = getChestCounts();
     if (ch.opened < ch.total) {
-      return `🎁 EXPLORE TIP: Look for glowing gold 🎁 Mystery Chests (${ch.opened}/${ch.total} opened) & the Shimmering Blue Waterfall for 🎒 Pack +1 (up to 5 pets!) & 🍖 Pet Level-Ups!`;
+      return `🎁 EXPLORE TIP: Ride glowing 🎢 Ziplines across corridors, open 🎁 Mystery Chests (${ch.opened}/${ch.total}) & walk through Waterfalls for 🎒 Pack +1! Press [V] to switch 3D/1P anytime!`;
     }
     if (!waterfallDiscovered) {
       return '🌊 SECRET TREASURE TIP: Look for a Shimmering Blue Waterfall wall on Floor 1 — walk straight through it for hidden loot, rare Dragons & a Secret Star!';
     }
-    return '💡 PRO TIP: Bot shots move slow so you can dodge OR press Right-Click / X to Rocket-Kick them right back while your Pet Pack blasts away!';
+    return '🎢 PRO TIP: Ride glowing Ziplines over ponds & magma to score +150 AIR-ZIP KOs! Press [V] anytime to switch between Simple 3D & First-Person view!';
   }
 
   // v10: Keep 25% monster pacing — NO surprise mid-stage reinforcement dumps!
@@ -1131,7 +1271,7 @@
   function updateHud() {
     const L = curLayer();
     stageBadge.textContent = stage.name;
-    layerBadge.textContent = L.name;
+    layerBadge.textContent = layerIndex === 0 ? 'FLOOR 1' : 'FLOOR 2 ☁️';
     layerBadge.classList.toggle('sky-layer', layerIndex === 1);
     minimapLabel.textContent = layerIndex === 0 ? 'FLOOR 1 MAP' : 'FLOOR 2 MAP';
 
@@ -1228,6 +1368,7 @@
         map: cloneMap(l.map),
         heightMap: l.heightMap ? cloneMap(l.heightMap) : l.map.map((row) => row.map(() => 0)),
         biomeMap: l.biomeMap ? cloneMap(l.biomeMap) : l.map.map((row) => row.map(() => 'g')),
+        ziplines: (l.ziplines || []).map((z) => ({ ...z })),
         teleporters: (l.teleporters || []).map((t) => ({ ...t })),
         jumpPads: (l.jumpPads || []).map((j) => ({ ...j, kind: 'jumppad' })),
         powerups: (l.powerups || []).map((p) => ({ ...p, collected: false })),
@@ -1330,6 +1471,12 @@
     player.launchVx = 0;
     player.launchVy = 0;
     player.strafeRoll = 0;
+    player.isMoving = false;
+    player.zipline = null;
+    player.ziplineCooldown = 0;
+    player.ziplineTickTimer = 0;
+    updateCamera(1.0, true);
+    syncCameraButtons();
 
     // Bring your loyal Pet Pack right in front of you into the new world!
     placePetsNearPlayer(0);
@@ -1385,6 +1532,11 @@
     player.jumpZ = 0;
     player.jumpVz = 0;
     player.bonkShake = 0;
+    player.zipline = null;
+    player.ziplineCooldown = 0.6;
+    player.ziplineTickTimer = 0;
+    player.isMoving = false;
+    updateCamera(1.0, true);
     player.warpFlash = 1.0;
     player.warpColor = goingUp ? '#22d3ee' : '#a855f7';
     player.warpLabel = goingUp ? `⬆️ TELEPORTED TO ${curLayer().name}!` : `⬇️ TELEPORTED TO ${curLayer().name}!`;
@@ -1770,7 +1922,8 @@
     const muzzleDist = Math.min(0.55, hitDist * 0.6);
     const muzzleX = player.x + Math.cos(aimAngle) * muzzleDist - Math.sin(aimAngle) * 0.14;
     const muzzleY = player.y + Math.sin(aimAngle) * muzzleDist + Math.cos(aimAngle) * 0.14;
-    spawnBeam(muzzleX, muzzleY, ex, ey, '#a855f7', '#38bdf8', 9, 0.3);
+    const airLift = player.jumpZ * 0.44;
+    spawnBeam(muzzleX, muzzleY, ex, ey, '#a855f7', '#38bdf8', 9, 0.3, airLift);
     spawnParticles(ex, ey, ['#38bdf8', '#a855f7', '#ffffff'], 16);
     if (hitSet.size >= 2) {
       triggerHitStop(0.042);
@@ -1801,6 +1954,7 @@
     }
 
     const dmgScale = player.turboTimer > 0 ? 1.3 : 1.0;
+    const airLift = player.jumpZ * 0.44;
 
     // Instant piercing lightning beam for Shock-Railgun!
     if (wp.pierce) {
@@ -1818,6 +1972,7 @@
           x: player.x + Math.cos(aimAngle) * 0.4 + px * side,
           y: player.y + Math.sin(aimAngle) * 0.4 + py * side,
           z: 0,
+          airZ: airLift,
           vz: 0,
           vx: Math.cos(aimAngle) * wp.speed,
           vy: Math.sin(aimAngle) * wp.speed,
@@ -1845,6 +2000,7 @@
         x: player.x + Math.cos(ang) * 0.4,
         y: player.y + Math.sin(ang) * 0.4,
         z: wp.id === 'cluster' ? 0.05 : 0,
+        airZ: airLift,
         vz: wp.id === 'cluster' ? 2.6 : 0,
         vx: Math.cos(ang) * wp.speed,
         vy: Math.sin(ang) * wp.speed,
@@ -1865,7 +2021,7 @@
   }
 
   function doTurboDash() {
-    if (mode !== 'playing' || player.dashCooldown > 0) return;
+    if (mode !== 'playing' || player.dashCooldown > 0 || player.zipline) return;
     player.dashCooldown = 0.85;
     player.dashFlash = 1.0;
     player.invuln = Math.max(player.invuln, 0.25);
@@ -1888,7 +2044,42 @@
   }
 
   function doCartoonHop() {
-    if (mode !== 'playing' || player.jumpZ > 0.04) return;
+    if (mode !== 'playing') return;
+    if (player.zipline) {
+      const gx = Math.floor(player.x);
+      const gy = Math.floor(player.y);
+      const pad = 0.26;
+      const wallBlocked =
+        isWall(player.x, player.y) ||
+        isWall(player.x + pad, player.y) ||
+        isWall(player.x - pad, player.y) ||
+        isWall(player.x, player.y + pad) ||
+        isWall(player.x, player.y - pad);
+      if (getCellBiome(gx, gy) === 'l') {
+        showToast('🔥 WAIT UNTIL PAST THE MAGMA TO DROP OFF!', 1.5);
+        return;
+      }
+      if (wallBlocked) {
+        const safe = findNearestSafeGround(player.x, player.y, layerIndex);
+        if (Math.hypot(safe.x - player.x, safe.y - player.y) < 1.35) {
+          player.x = safe.x;
+          player.y = safe.y;
+        } else {
+          showToast('🧱 WAIT UNTIL CLEAR OF WALL TO DROP OFF!', 1.4);
+          return;
+        }
+      }
+      player.zipline = null;
+      player.ziplineCooldown = 0.9;
+      player.invuln = Math.max(player.invuln, 0.55);
+      player.jumpVz = 1.8;
+      rescuePetsFromLava();
+      audio.playZiplineLand();
+      spawnParticles(player.x, player.y, ['#38bdf8', '#facc15', '#ffffff'], 16);
+      showToast('🪂 ZIPLINE DROP-OFF!', 1.5);
+      return;
+    }
+    if (player.jumpZ > 0.04) return;
     player.jumpVz = 5.1;
     audio.playTone(250, 560, 0.1, 'sawtooth', 0.09);
   }
@@ -2270,6 +2461,9 @@
       if (wasFrozen && !enemy.isBoss) {
         pushSkillshot('❄️ ICE SHATTER KO! +50', 50, 'crit');
       }
+      if (player.zipline && !proj.isPetShot && !enemy.isBoss) {
+        pushSkillshot('🎢 AIR-ZIP KO! +150', 150, 'crit');
+      }
 
       // Generous Random Loot Drops (includes 🎒 Pack +1 & 🍖 Pet Upgrades!)
       if (enemy.isBoss) {
@@ -2370,6 +2564,8 @@
     if (player.dashFlash > 0) player.dashFlash = Math.max(0, player.dashFlash - dt * 4.5);
     if (player.dashCooldown > 0) player.dashCooldown = Math.max(0, player.dashCooldown - dt);
     if (player.teleportCooldown > 0) player.teleportCooldown = Math.max(0, player.teleportCooldown - dt);
+    if (player.ziplineCooldown > 0) player.ziplineCooldown = Math.max(0, player.ziplineCooldown - dt);
+    if (player.ziplineTickTimer > 0) player.ziplineTickTimer = Math.max(0, player.ziplineTickTimer - dt);
     if (player.waterStepTimer > 0) player.waterStepTimer = Math.max(0, player.waterStepTimer - dt);
     if (player.lavaBounceTimer > 0) player.lavaBounceTimer = Math.max(0, player.lavaBounceTimer - dt);
     if (actionGraceTimer > 0) actionGraceTimer = Math.max(0, actionGraceTimer - dt);
@@ -2385,7 +2581,7 @@
     }
 
     // Update Dash & Kick ready pips beneath crosshair!
-    if (pipDash) pipDash.classList.toggle('cooling', player.dashCooldown > 0);
+    if (pipDash) pipDash.classList.toggle('cooling', player.dashCooldown > 0 || Boolean(player.zipline));
     if (pipKick) pipKick.classList.toggle('cooling', kickCooldown > 0);
 
     if (player.turboTimer > 0) {
@@ -2423,77 +2619,151 @@
     if (keys['ArrowLeft'] || keys['KeyQ']) player.angle -= turnSpeed * dt;
     if (keys['ArrowRight'] || keys['KeyE']) player.angle += turnSpeed * dt;
 
-    // Fast High-Octane Movement with Sub-Stepped Wall Collision (ZERO Dash Tunneling!)
-    const sprinting = Boolean(keys['ShiftLeft'] || keys['ShiftRight']);
-    const moveSpeed = (sprinting ? 8.8 : 6.3) * (player.turboTimer > 0 ? 1.28 : 1.0);
-    let dx = 0;
-    let dy = 0;
-    let strafeInput = 0;
-    if (keys['KeyW'] || keys['ArrowUp']) { dx += Math.cos(player.angle); dy += Math.sin(player.angle); }
-    if (keys['KeyS'] || keys['ArrowDown']) { dx -= Math.cos(player.angle); dy -= Math.sin(player.angle); }
-    if (keys['KeyA']) { dx += Math.cos(player.angle - Math.PI / 2); dy += Math.sin(player.angle - Math.PI / 2); strafeInput -= 1; }
-    if (keys['KeyD']) { dx += Math.cos(player.angle + Math.PI / 2); dy += Math.sin(player.angle + Math.PI / 2); strafeInput += 1; }
+    // 🎢 INTERACTIVE 3D ZIPLINE RIDE vs NORMAL RUNNING MOVEMENT!
+    if (player.zipline) {
+      const zr = player.zipline;
+      const z = zr.z;
+      player.isMoving = false;
+      player.strafeRoll += (0 - player.strafeRoll) * Math.min(1, dt * 10);
+      player.invuln = Math.max(player.invuln, 0.25); // Safe wind-shield while soaring across canyons!
 
-    const targetRoll = -strafeInput * 0.024;
-    player.strafeRoll += (targetRoll - player.strafeRoll) * Math.min(1, dt * 11);
+      zr.t += (zr.speed * dt) / zr.totalDist;
+      const tClamped = Math.min(1, zr.t);
+      player.x = z.x1 + (z.x2 - z.x1) * tClamped;
+      player.y = z.y1 + (z.y2 - z.y1) * tClamped;
+      const groundZ = getTerrainHeight(player.x, player.y, layerIndex);
+      player.terrainZ = groundZ;
+      const cableH = getZiplineHeight(z, tClamped, layerIndex);
+      player.jumpZ = Math.max(0.45, (cableH - 0.84 - groundZ) / 0.44);
+      player.jumpVz = 0;
+      player.launchVx = 0;
+      player.launchVy = 0;
 
-    if (player.jumpZ > 0 || player.jumpVz !== 0) {
-      player.jumpZ += player.jumpVz * dt;
-      player.jumpVz -= 17.0 * dt;
-      if (player.jumpZ <= 0) { player.jumpZ = 0; player.jumpVz = 0; }
-    }
-    player.launchVx *= Math.max(0, 1 - dt * 4.2);
-    player.launchVy *= Math.max(0, 1 - dt * 4.2);
+      if (player.ziplineTickTimer <= 0) {
+        player.ziplineTickTimer = 0.11;
+        audio.playZiplineTick(tClamped);
+        spawnParticles(player.x, player.y, [z.color || '#facc15', '#38bdf8', '#ffffff'], 3);
+      }
 
-    const len = Math.hypot(dx, dy);
-    let stepX = player.launchVx * dt;
-    let stepY = player.launchVy * dt;
-    if (len > 0) {
-      stepX += (dx / len) * moveSpeed * dt;
-      stepY += (dy / len) * moveSpeed * dt;
-      player.walkBob += dt * (sprinting ? 16 : 12);
-    }
-    const moveDist = Math.hypot(stepX, stepY);
-    if (moveDist > 0) {
-      const subSteps = Math.max(1, Math.ceil(moveDist / 0.16));
-      const sx = stepX / subSteps;
-      const sy = stepY / subSteps;
-      const pad = 0.28;
-      for (let st = 0; st < subSteps; st++) {
-        if (!isWall(player.x + sx + Math.sign(sx) * pad, player.y)) player.x += sx;
-        if (!isWall(player.x, player.y + sy + Math.sign(sy) * pad)) player.y += sy;
+      if (zr.t >= 1) {
+        player.x = z.x2;
+        player.y = z.y2;
+        player.terrainZ = getTerrainHeight(player.x, player.y, layerIndex);
+        player.jumpZ = 0.14;
+        player.jumpVz = 0;
+        player.zipline = null;
+        player.ziplineCooldown = 1.25;
+        player.invuln = Math.max(player.invuln, 0.75);
+        rescuePetsFromLava();
+        audio.playZiplineLand();
+        spawnParticles(z.x2, z.y2, [z.color || '#facc15', '#4ade80', '#ffffff'], 22);
+        spawnFloatText(z.x2, z.y2, '🏁 SAFE LANDING!', '#4ade80');
+      }
+    } else {
+      // Fast High-Octane Movement with Sub-Stepped Wall Collision (ZERO Dash Tunneling!)
+      const sprinting = Boolean(keys['ShiftLeft'] || keys['ShiftRight']);
+      const moveSpeed = (sprinting ? 8.8 : 6.3) * (player.turboTimer > 0 ? 1.28 : 1.0);
+      let dx = 0;
+      let dy = 0;
+      let strafeInput = 0;
+      if (keys['KeyW'] || keys['ArrowUp']) { dx += Math.cos(player.angle); dy += Math.sin(player.angle); }
+      if (keys['KeyS'] || keys['ArrowDown']) { dx -= Math.cos(player.angle); dy -= Math.sin(player.angle); }
+      if (keys['KeyA']) { dx += Math.cos(player.angle - Math.PI / 2); dy += Math.sin(player.angle - Math.PI / 2); strafeInput -= 1; }
+      if (keys['KeyD']) { dx += Math.cos(player.angle + Math.PI / 2); dy += Math.sin(player.angle + Math.PI / 2); strafeInput += 1; }
+
+      const targetRoll = -strafeInput * (cameraMode === '3d' ? 0.012 : 0.024);
+      player.strafeRoll += (targetRoll - player.strafeRoll) * Math.min(1, dt * 11);
+
+      if (player.jumpZ > 0 || player.jumpVz !== 0) {
+        player.jumpZ += player.jumpVz * dt;
+        player.jumpVz -= 17.0 * dt;
+        if (player.jumpZ <= 0) { player.jumpZ = 0; player.jumpVz = 0; }
+      }
+      player.launchVx *= Math.max(0, 1 - dt * 4.2);
+      player.launchVy *= Math.max(0, 1 - dt * 4.2);
+
+      const len = Math.hypot(dx, dy);
+      let stepX = player.launchVx * dt;
+      let stepY = player.launchVy * dt;
+      if (len > 0) {
+        stepX += (dx / len) * moveSpeed * dt;
+        stepY += (dy / len) * moveSpeed * dt;
+        player.walkBob += dt * (sprinting ? 16 : 12);
+      }
+      const moveDist = Math.hypot(stepX, stepY);
+      player.isMoving = len > 0 && moveDist > 0.002;
+      if (moveDist > 0) {
+        const subSteps = Math.max(1, Math.ceil(moveDist / 0.16));
+        const sx = stepX / subSteps;
+        const sy = stepY / subSteps;
+        const pad = 0.28;
+        for (let st = 0; st < subSteps; st++) {
+          if (!isWall(player.x + sx + Math.sign(sx) * pad, player.y)) player.x += sx;
+          if (!isWall(player.x, player.y + sy + Math.sign(sy) * pad)) player.y += sy;
+        }
+      }
+
+      // Smooth 2.5D Terrain Climbing & Descending + Pond Wading Splashes + Cartoon Magma Safety-Boing!
+      const targetTerrainZ = getTerrainHeight(player.x, player.y, layerIndex);
+      player.terrainZ += (targetTerrainZ - player.terrainZ) * Math.min(1, dt * 14);
+
+      const curBiome = getCellBiome(Math.floor(player.x), Math.floor(player.y), layerIndex);
+      if (curBiome === 'w' && moveDist > 0.004 && player.jumpZ <= 0.06 && player.waterStepTimer <= 0) {
+        player.waterStepTimer = 0.34;
+        audio.playWaterStep();
+        spawnParticles(
+          player.x + Math.cos(player.angle) * 0.42,
+          player.y + Math.sin(player.angle) * 0.42,
+          ['#22d3ee', '#bae6fd', '#ffffff'],
+          4
+        );
+      } else if (curBiome === 'l' && player.jumpZ <= 0.06 && player.lavaBounceTimer <= 0) {
+        // Kid-friendly cartoon magma hop (zero unfair instant deaths!) — launches you cleanly toward nearest stone/bridge!
+        player.lavaBounceTimer = 0.72;
+        player.jumpVz = 6.2;
+        const safe = findNearestSafeGround(player.x, player.y, layerIndex);
+        const bAng = Math.atan2(safe.y - player.y, safe.x - player.x);
+        player.launchVx = Math.cos(bAng) * 8.2;
+        player.launchVy = Math.sin(bAng) * 8.2;
+        audio.playLavaBoing();
+        spawnParticles(player.x, player.y, ['#f97316', '#facc15', '#ef4444', '#ffffff'], 20);
+        showToast('🔥 HOT MAGMA! BOING! USE THE BRIDGES OR ZIPLINES!', 2.2);
+      }
+
+      // 🎢 ZIPLINE LAUNCH TOWER AUTO-MOUNT!
+      if (player.ziplineCooldown <= 0) {
+        for (const z of (L.ziplines || [])) {
+          if (Math.hypot(z.x1 - player.x, z.y1 - player.y) < 1.08) {
+            const totalDist = Math.max(1, Math.hypot(z.x2 - z.x1, z.y2 - z.y1));
+            const dirAng = Math.atan2(z.y2 - z.y1, z.x2 - z.x1);
+            player.zipline = { z, t: 0, totalDist, speed: 11.4, dirAng };
+            // Gently face cable direction ONLY if facing strongly backwards so kids see the vista ahead!
+            let angDiff = dirAng - player.angle;
+            while (angDiff > Math.PI) angDiff -= Math.PI * 2;
+            while (angDiff < -Math.PI) angDiff += Math.PI * 2;
+            if (Math.abs(angDiff) > 1.75) player.angle = dirAng;
+            player.x = z.x1;
+            player.y = z.y1;
+            player.launchVx = 0;
+            player.launchVy = 0;
+            player.jumpVz = 0;
+            player.ziplineTickTimer = 0.08;
+            player.invuln = Math.max(player.invuln, 0.35);
+            audio.playZiplineStart();
+            spawnParticles(z.x1, z.y1, [z.color || '#facc15', '#38bdf8', '#ffffff'], 22);
+            showToast(`🎢 ${z.label || 'ZIPLINE EXPRESS!'} — AIM & BLAST OR PRESS [C] TO DROP!`, 2.6);
+            if (!coachFlags.firstZipline) {
+              coachFlags.firstZipline = true;
+              showMascot('🎢 WOOHOO! Ziplines carry you high over corridors, ponds & magma while your Pet Pack flies alongside! Aim & blast mid-air for +150 AIR-ZIP KO, or press [C] to drop off!', 6.8);
+            }
+            break;
+          }
+        }
       }
     }
 
-    // Smooth 2.5D Terrain Climbing & Descending + Pond Wading Splashes + Cartoon Magma Safety-Boing!
-    const targetTerrainZ = getTerrainHeight(player.x, player.y, layerIndex);
-    player.terrainZ += (targetTerrainZ - player.terrainZ) * Math.min(1, dt * 14);
-
-    const curBiome = getCellBiome(Math.floor(player.x), Math.floor(player.y), layerIndex);
-    if (curBiome === 'w' && moveDist > 0.004 && player.jumpZ <= 0.06 && player.waterStepTimer <= 0) {
-      player.waterStepTimer = 0.34;
-      audio.playWaterStep();
-      spawnParticles(
-        player.x + Math.cos(player.angle) * 0.42,
-        player.y + Math.sin(player.angle) * 0.42,
-        ['#22d3ee', '#bae6fd', '#ffffff'],
-        4
-      );
-    } else if (curBiome === 'l' && player.jumpZ <= 0.06 && player.lavaBounceTimer <= 0) {
-      // Kid-friendly cartoon magma hop (zero unfair instant deaths!) — launches you cleanly toward nearest stone/bridge!
-      player.lavaBounceTimer = 0.72;
-      player.jumpVz = 6.2;
-      const safe = findNearestSafeGround(player.x, player.y, layerIndex);
-      const bAng = Math.atan2(safe.y - player.y, safe.x - player.x);
-      player.launchVx = Math.cos(bAng) * 8.2;
-      player.launchVy = Math.sin(bAng) * 8.2;
-      audio.playLavaBoing();
-      spawnParticles(player.x, player.y, ['#f97316', '#facc15', '#ef4444', '#ffffff'], 20);
-      showToast('🔥 HOT MAGMA! BOING! USE THE STONE BRIDGES!', 2.2);
-    }
-
     // Walk-Through Waterfall Splash FX & Secret Treasure Grotto Discovery!
-    const onWaterfall = getTile(player.x, player.y) === 16;
+    const onWaterfall = !player.zipline && getTile(player.x, player.y) === 16;
     if (onWaterfall && !player.inWaterfall) {
       player.waterSplash = 1.0;
       audio.playSplash();
@@ -2519,7 +2789,7 @@
     const aimed = findAimTarget();
     crosshair.classList.toggle('on-target', Boolean(aimed));
 
-    if (player.teleportCooldown <= 0) {
+    if (!player.zipline && player.teleportCooldown <= 0) {
       for (const tp of L.teleporters) {
         if (Math.hypot(tp.x - player.x, tp.y - player.y) < 0.78) {
           teleportPlayer(tp);
@@ -2528,7 +2798,7 @@
       }
     }
 
-    if (player.jumpZ <= 0.05) {
+    if (!player.zipline && player.jumpZ <= 0.05) {
       for (const jp of L.jumpPads) {
         if (Math.hypot(jp.x - player.x, jp.y - player.y) < 0.85) {
           player.jumpVz = 6.4;
@@ -2659,6 +2929,7 @@
     for (let i = projectiles.length - 1; i >= 0; i--) {
       const p = projectiles[i];
       p.life -= dt;
+      if ((p.airZ || 0) > 0) p.airZ = Math.max(0, p.airZ - dt * 1.15);
 
       // Parabolic Z-Arc for Cluster Bombs & Bomblets!
       if (p.kind === 'cluster' || p.kind === 'cluster_mini') {
@@ -3135,6 +3406,7 @@
     }
 
     updateCompass(dt);
+    updateCamera(dt, false);
   }
 
   function bonkPlayer(srcX = null, srcY = null) {
@@ -3166,6 +3438,7 @@
     }
 
     if (player.hp <= 0) {
+      player.zipline = null;
       mode = 'nap';
       audio.setPaused(true);
       clearInputs();
@@ -3419,16 +3692,16 @@
   }
 
   // Project and draw jagged 3D Electric Lightning Beams with elevation + per-segment wall occlusion!
-  function renderBeams(horizonY, eyeH, dirX, dirY, planeX, planeY, invDet, zBuffer) {
+  function renderBeams(camX, camY, horizonY, eyeH, dirX, dirY, planeX, planeY, invDet, zBuffer) {
     if (!beams.length) return;
     const nearZ = 0.22;
     const projectY = (worldH, dist) => horizonY - ((worldH - eyeH) * WALL_SCALE) / Math.max(0.09, dist);
     for (const bm of beams) {
-      let ax = invDet * (dirY * (bm.x1 - player.x) - dirX * (bm.y1 - player.y));
-      let ay = invDet * (-planeY * (bm.x1 - player.x) + planeX * (bm.y1 - player.y));
-      let bx = invDet * (dirY * (bm.x2 - player.x) - dirX * (bm.y2 - player.y));
-      let by = invDet * (-planeY * (bm.x2 - player.x) + planeX * (bm.y2 - player.y));
-      let h1 = getTerrainHeight(bm.x1, bm.y1) + 0.45;
+      let ax = invDet * (dirY * (bm.x1 - camX) - dirX * (bm.y1 - camY));
+      let ay = invDet * (-planeY * (bm.x1 - camX) + planeX * (bm.y1 - camY));
+      let bx = invDet * (dirY * (bm.x2 - camX) - dirX * (bm.y2 - camY));
+      let by = invDet * (-planeY * (bm.x2 - camX) + planeX * (bm.y2 - camY));
+      let h1 = getTerrainHeight(bm.x1, bm.y1) + 0.45 + (bm.z1 || 0);
       let h2 = getTerrainHeight(bm.x2, bm.y2) + 0.5;
 
       if (ay < nearZ && by < nearZ) continue;
@@ -3445,7 +3718,7 @@
       }
 
       const sx1 = (W / 2) * (1 + ax / ay);
-      const sy1 = projectY(h1, ay) + (ay < 0.7 ? 24 * (1 - ay / 0.7) : 0);
+      const sy1 = projectY(h1, ay) + (cameraMode === '1p' && ay < 0.7 ? 24 * (1 - ay / 0.7) : 0);
       const sx2 = (W / 2) * (1 + bx / by);
       const sy2 = projectY(h2, by);
 
@@ -3489,6 +3762,75 @@
       ctx.lineWidth = Math.max(2, bm.width * 0.75 * alpha);
       ctx.stroke();
       ctx.restore();
+    }
+  }
+
+  // Project and draw 3D Overhead Suspended Zipline Cables with Catenary Sag, Wall Occlusion & Animated Direction Pulses!
+  function renderZiplineCables(camX, camY, horizonY, eyeH, dirX, dirY, planeX, planeY, invDet, zBuffer) {
+    const zips = curLayer().ziplines || [];
+    if (!zips.length) return;
+    const nearZ = 0.22;
+    const segs = 26;
+    const projectY = (worldH, dist) => horizonY - ((worldH - eyeH) * WALL_SCALE) / Math.max(0.09, dist);
+
+    for (const z of zips) {
+      const col = z.color || '#facc15';
+      const pulseT = (time * 0.65) % 1;
+      for (let k = 0; k < segs; k++) {
+        const t1 = k / segs;
+        const t2 = (k + 1) / segs;
+        const wx1 = z.x1 + (z.x2 - z.x1) * t1;
+        const wy1 = z.y1 + (z.y2 - z.y1) * t1;
+        let h1 = getZiplineHeight(z, t1, layerIndex);
+        const wx2 = z.x1 + (z.x2 - z.x1) * t2;
+        const wy2 = z.y1 + (z.y2 - z.y1) * t2;
+        let h2 = getZiplineHeight(z, t2, layerIndex);
+
+        let ax = invDet * (dirY * (wx1 - camX) - dirX * (wy1 - camY));
+        let ay = invDet * (-planeY * (wx1 - camX) + planeX * (wy1 - camY));
+        let bx = invDet * (dirY * (wx2 - camX) - dirX * (wy2 - camY));
+        let by = invDet * (-planeY * (wx2 - camX) + planeX * (wy2 - camY));
+
+        if (ay < nearZ && by < nearZ) continue;
+        if (ay < nearZ) {
+          const f = (nearZ - ay) / (by - ay);
+          ax += (bx - ax) * f;
+          h1 += (h2 - h1) * f;
+          ay = nearZ;
+        } else if (by < nearZ) {
+          const f = (nearZ - by) / (ay - by);
+          bx += (ax - bx) * f;
+          h2 += (h1 - h2) * f;
+          by = nearZ;
+        }
+
+        const sx1 = (W / 2) * (1 + ax / ay);
+        const sy1 = projectY(h1, ay);
+        const sx2 = (W / 2) * (1 + bx / by);
+        const sy2 = projectY(h2, by);
+        if ((sx1 < -40 && sx2 < -40) || (sx1 > W + 40 && sx2 > W + 40)) continue;
+
+        const midX = (sx1 + sx2) * 0.5;
+        const segZ = 2 / (1 / ay + 1 / by);
+        const rIdxMid = Math.max(0, Math.min(NUM_RAYS - 1, Math.floor(midX / STRIP_W)));
+        const rIdx1 = Math.max(0, Math.min(NUM_RAYS - 1, Math.floor(sx1 / STRIP_W)));
+        const rIdx2 = Math.max(0, Math.min(NUM_RAYS - 1, Math.floor(sx2 / STRIP_W)));
+        if (segZ > zBuffer[rIdxMid] + 0.12 && ay > zBuffer[rIdx1] + 0.12 && by > zBuffer[rIdx2] + 0.12) continue;
+        if (segZ > zBuffer[rIdxMid] + 0.14) continue;
+
+        const distScale = Math.max(1.5, Math.min(6.2, 10.5 / Math.max(1.2, segZ)));
+        const isPulseSeg = Math.abs(((t1 + t2) * 0.5) - pulseT) < 0.07;
+
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = '#020617';
+        ctx.lineWidth = distScale + 3.0;
+        ctx.beginPath(); ctx.moveTo(sx1, sy1); ctx.lineTo(sx2, sy2); ctx.stroke();
+        ctx.strokeStyle = isPulseSeg ? '#ffffff' : col;
+        ctx.lineWidth = distScale;
+        ctx.beginPath(); ctx.moveTo(sx1, sy1); ctx.lineTo(sx2, sy2); ctx.stroke();
+        ctx.restore();
+      }
     }
   }
 
@@ -3599,8 +3941,11 @@
     const m = L.map;
     const rows = m.length;
     const cols = m[0].length;
+    if (mode !== 'playing') updateCamera(0.016, true);
+    const camX = camState.x;
+    const camY = camState.y;
     const horizonY = getHorizonY();
-    const eyeH = 0.54 + player.terrainZ + player.jumpZ * 0.44;
+    const eyeH = camState.eyeH;
     const projectY = (worldH, dist) => horizonY - ((worldH - eyeH) * WALL_SCALE) / Math.max(0.09, dist);
     const TEX_SIZE = window.CartoonArt.TEX_SIZE;
     const animTick = Math.floor(time * 5);
@@ -3639,16 +3984,16 @@
       const rayDirX = dirX + planeX * cameraX;
       const rayDirY = dirY + planeY * cameraX;
 
-      let mapX = Math.floor(player.x);
-      let mapY = Math.floor(player.y);
+      let mapX = Math.floor(camX);
+      let mapY = Math.floor(camY);
       const deltaDistX = Math.abs(1 / (rayDirX || 1e-6));
       const deltaDistY = Math.abs(1 / (rayDirY || 1e-6));
 
       let stepX, stepY, sideDistX, sideDistY;
-      if (rayDirX < 0) { stepX = -1; sideDistX = (player.x - mapX) * deltaDistX; }
-      else { stepX = 1; sideDistX = (mapX + 1.0 - player.x) * deltaDistX; }
-      if (rayDirY < 0) { stepY = -1; sideDistY = (player.y - mapY) * deltaDistY; }
-      else { stepY = 1; sideDistY = (mapY + 1.0 - player.y) * deltaDistY; }
+      if (rayDirX < 0) { stepX = -1; sideDistX = (camX - mapX) * deltaDistX; }
+      else { stepX = 1; sideDistX = (mapX + 1.0 - camX) * deltaDistX; }
+      if (rayDirY < 0) { stepY = -1; sideDistY = (camY - mapY) * deltaDistY; }
+      else { stepY = 1; sideDistY = (mapY + 1.0 - camY) * deltaDistY; }
 
       const spans = [];
       let prevDist = 0.09;
@@ -3702,7 +4047,7 @@
           const wfBaseH = getCellHeight(mapX, mapY);
           const wfTopH = Math.max(wfBaseH + 1.15, 1.44);
           if (!waterfallHits[i]) {
-            let wfWallX = hitSide === 0 ? player.y + wfDist * rayDirY : player.x + wfDist * rayDirX;
+            let wfWallX = hitSide === 0 ? camY + wfDist * rayDirY : camX + wfDist * rayDirX;
             wfWallX -= Math.floor(wfWallX);
             let wfTexX = Math.floor(wfWallX * TEX_SIZE);
             if ((hitSide === 0 && rayDirX < 0) || (hitSide === 1 && rayDirY > 0)) wfTexX = TEX_SIZE - 1 - wfTexX;
@@ -3757,7 +4102,7 @@
         const yWallBot = projectY(wallBaseH, hitDist);
         const wallH = Math.max(1, yWallBot - yWallTop);
 
-        let wallX = hitSide === 0 ? player.y + hitDist * rayDirY : player.x + hitDist * rayDirX;
+        let wallX = hitSide === 0 ? camY + hitDist * rayDirY : camX + hitDist * rayDirX;
         wallX -= Math.floor(wallX);
         let texX = Math.floor(wallX * TEX_SIZE);
         if ((hitSide === 0 && rayDirX < 0) || (hitSide === 1 && rayDirY > 0)) {
@@ -3825,6 +4170,10 @@
     }
 
     const sprites = [];
+    for (const z of (L.ziplines || [])) {
+      sprites.push({ type: 'prop', data: { kind: 'zipline_start', label: z.label, color: z.color, x: z.x1, y: z.y1 }, x: z.x1, y: z.y1, scale: 1.48 });
+      sprites.push({ type: 'prop', data: { kind: 'zipline_end', color: z.color, x: z.x2, y: z.y2 }, x: z.x2, y: z.y2, scale: 1.28 });
+    }
     for (const tp of L.teleporters) sprites.push({ type: 'prop', data: tp, x: tp.x, y: tp.y, scale: 1.25 });
     for (const jp of L.jumpPads) sprites.push({ type: 'prop', data: jp, x: jp.x, y: jp.y, scale: 0.85 });
     for (const pw of L.powerups) if (!pw.collected) sprites.push({ type: 'prop', data: pw, x: pw.x, y: pw.y, scale: 0.84 });
@@ -3861,12 +4210,37 @@
         sprites.push({ type: e.isCritter ? 'critter' : 'enemy', data: e, x: e.x, y: e.y, scale: sc });
       }
     }
+    // Simple 3D Mode: Animated 3D Cartoon Explorer Hero standing cleanly below the center crosshair!
+    if (cameraMode === '3d' && camState.dist >= 0.62) {
+      const heroAlpha = Math.max(0, Math.min(1, (camState.dist - 0.62) / 0.62));
+      sprites.push({
+        type: 'hero',
+        data: {
+          isMoving: player.isMoving,
+          dashing: player.dashFlash > 0.1,
+          onZipline: Boolean(player.zipline),
+          jumpZ: player.jumpZ,
+          walkBob: player.walkBob,
+          recoil: weaponRecoil,
+          muzzleFlash,
+          kickAnim,
+          weaponId: WEAPONS[currentWeaponIdx].id,
+          turbo: player.turboTimer,
+          shield: player.shield,
+          hurtFlash: player.bonkShake,
+          alpha: heroAlpha,
+        },
+        x: player.x,
+        y: player.y,
+        scale: 0.74,
+      });
+    }
     for (const sw of shockwaves) sprites.push({ type: 'shockwave', data: sw, x: sw.x, y: sw.y, scale: sw.scale });
     for (const p of projectiles) sprites.push({ type: 'proj', data: p, x: p.x, y: p.y, scale: p.kind === 'bfg' ? 1.25 : (p.kind === 'mortar' ? 1.1 : (p.kind === 'pet_shot' ? 0.76 : 0.86)) });
     for (const pt of particles) sprites.push({ type: 'particle', data: pt, x: pt.x, y: pt.y, scale: 0.42 });
     for (const ft of floatTexts) sprites.push({ type: 'text', data: ft, x: ft.x, y: ft.y, scale: 1.0 });
 
-    sprites.forEach((s) => { s.dist = Math.hypot(s.x - player.x, s.y - player.y); });
+    sprites.forEach((s) => { s.dist = Math.hypot(s.x - camX, s.y - camY); });
     sprites.sort((a, b) => b.dist - a.dist);
 
     const invDet = 1.0 / (planeX * dirY - dirX * planeY);
@@ -3889,10 +4263,11 @@
     const behindWfSprites = [];
     const frontWfSprites = [];
     for (const s of sprites) {
-      const minDist = (s.type === 'animal' && s.data.tamed) ? 0.65 : 0.25;
+      const isHero = s.type === 'hero';
+      const minDist = isHero ? 0.62 : ((s.type === 'animal' && s.data.tamed) ? 0.55 : 0.25);
       if (s.dist < minDist) continue;
-      const sx = s.x - player.x;
-      const sy = s.y - player.y;
+      const sx = s.x - camX;
+      const sy = s.y - camY;
       const transformX = invDet * (dirY * sx - dirX * sy);
       const transformY = invDet * (-planeY * sx + planeX * sy);
       if (transformY <= 0.18) continue;
@@ -3912,28 +4287,42 @@
 
       let visLeft = -1;
       let visRight = -1;
-      for (let rIdx = startRay; rIdx <= endRay; rIdx++) {
-        if (transformY < zBuffer[rIdx] + 0.12) {
-          if (visLeft === -1) visLeft = rIdx;
-          visRight = rIdx;
+      if (isHero) {
+        visLeft = startRay;
+        visRight = endRay;
+      } else {
+        for (let rIdx = startRay; rIdx <= endRay; rIdx++) {
+          if (transformY < zBuffer[rIdx] + 0.12) {
+            if (visLeft === -1) visLeft = rIdx;
+            visRight = rIdx;
+          }
         }
       }
       if (visLeft === -1) continue;
 
       const centerRay = Math.max(visLeft, Math.min(visRight, Math.floor(screenX / STRIP_W)));
       const behindWf = Boolean(waterfallHits[centerRay] && transformY > waterfallHits[centerRay].perpDist);
-      const occluded = visLeft > startRay || visRight < endRay;
+      const occluded = !isHero && (visLeft > startRay || visRight < endRay);
 
-      // Ground feet cleanly to the exact 2.5D rendered cell floor (zero sinking on tall trees, Boss, or bridge/hill rims!)
+      // Ground feet cleanly to the exact 2.5D rendered cell floor (zero sinking on tall trees, Boss, hero, or bridge/hill rims!)
       const cellH = getCellHeight(Math.floor(s.x), Math.floor(s.y));
-      const sGroundH = s.type === 'prop' ? cellH : Math.max(getTerrainHeight(s.x, s.y), cellH - 0.04);
+      let sGroundH;
+      if (isHero) {
+        sGroundH = player.terrainZ + player.jumpZ * 0.44;
+      } else if (s.type === 'animal' && s.data.tamed && player.zipline) {
+        sGroundH = player.terrainZ + player.jumpZ * 0.34;
+      } else if (s.type === 'proj') {
+        sGroundH = Math.max(getTerrainHeight(s.x, s.y), cellH - 0.04) + (s.data.airZ || 0);
+      } else {
+        sGroundH = s.type === 'prop' ? cellH : Math.max(getTerrainHeight(s.x, s.y), cellH - 0.04);
+      }
       const yFloor = projectY(sGroundH, transformY);
       const midScreenY = projectY(sGroundH + 0.48, transformY);
-      const hillClipY = s.type === 'text' ? H : Math.max(
+      const hillClipY = (s.type === 'text' || isHero) ? H : Math.max(
         getRayHillClipY(centerRay, transformY),
         Math.min(getRayHillClipY(visLeft, transformY), getRayHillClipY(visRight, transformY))
       );
-      if (s.type !== 'text' && yFloor - spriteSize * 1.15 > hillClipY) continue;
+      if (s.type !== 'text' && !isHero && yFloor - spriteSize * 1.15 > hillClipY) continue;
 
       const item = { s, screenX, yFloor, midScreenY, spriteSize, transformY, visLeft, visRight, occluded, hillClipY };
       if (behindWf) behindWfSprites.push(item);
@@ -3956,7 +4345,9 @@
         ctx.clip();
       }
 
-      if (s.type === 'animal') {
+      if (s.type === 'hero') {
+        window.CartoonArt.drawCartoonHero(ctx, screenX, yFloor - spriteSize * 0.476, spriteSize, s.data, time);
+      } else if (s.type === 'animal') {
         window.CartoonArt.drawAnimalCompanion(ctx, screenX, yFloor - spriteSize * 0.37, spriteSize, s.data, time);
       } else if (s.type === 'critter') {
         window.CartoonArt.drawBlockyCritter(ctx, screenX, yFloor - spriteSize * 0.41, spriteSize, s.data, time);
@@ -4043,11 +4434,14 @@
       ctx.restore();
     }
 
-    // PASS C: Draw all sprites IN FRONT OF waterfalls cleanly on top!
+    // PASS B2: Draw 3D Overhead Suspended Zipline Cables across the sky (so Hero's pulley & towers sit cleanly in front!)
+    renderZiplineCables(camX, camY, horizonY, eyeH, dirX, dirY, planeX, planeY, invDet, zBuffer);
+
+    // PASS C: Draw all sprites IN FRONT OF waterfalls & zipline cables cleanly on top!
     for (const item of frontWfSprites) drawProjectedSprite(item);
 
     // Draw 3D Electric Lightning Beams (Shock-Railgun & Mega-Nova Tethers!)
-    renderBeams(horizonY, eyeH, dirX, dirY, planeX, planeY, invDet, zBuffer);
+    renderBeams(camX, camY, horizonY, eyeH, dirX, dirY, planeX, planeY, invDet, zBuffer);
 
     // Dynamic World Atmosphere (Floating Valley Pollen / Volcano Embers / Starlight Sparks!)
     for (let i = 0; i < 12; i++) {
@@ -4061,16 +4455,38 @@
       ctx.beginPath(); ctx.arc(ax, ay, 2.5 + (i % 3), 0, Math.PI * 2); ctx.fill();
     }
 
-    // Directional Crimson Hit-Arcs around Crosshair + Hero Blaster Viewmodel!
+    // Cartoon Radial Wind Speed-Lines while soaring on a 3D Zipline!
+    if (mode === 'playing' && player.zipline) {
+      ctx.save();
+      const cx0 = W * 0.5;
+      const cy0 = H * 0.46;
+      ctx.lineCap = 'round';
+      for (let w = 0; w < 18; w++) {
+        const ang = (w / 18) * Math.PI * 2 + Math.sin(time * 5 + w) * 0.06;
+        const rIn = W * 0.34 + ((time * 280 + w * 43) % 90);
+        const rOut = rIn + 70 + (w % 3) * 26;
+        ctx.strokeStyle = w % 2 === 0 ? 'rgba(255, 255, 255, 0.52)' : 'rgba(56, 189, 248, 0.58)';
+        ctx.lineWidth = w % 3 === 0 ? 4 : 2.5;
+        ctx.beginPath();
+        ctx.moveTo(cx0 + Math.cos(ang) * rIn, cy0 + Math.sin(ang) * rIn);
+        ctx.lineTo(cx0 + Math.cos(ang) * rOut, cy0 + Math.sin(ang) * rOut);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Directional Crimson Hit-Arcs around Crosshair + First-Person Blaster Viewmodel (ONLY in '1p' mode!)
     if (mode === 'playing') {
       renderDamageArcs();
-      const wp = WEAPONS[currentWeaponIdx];
-      window.CartoonArt.drawWeaponViewmodel(
-        ctx, W, H, wp.id, weaponRecoil, player.walkBob, time, muzzleFlash,
-        player.turboTimer > 0, equipAnim, minigunHeat
-      );
-      if (kickAnim > 0) {
-        window.CartoonArt.drawSpringKick(ctx, W, H, kickAnim);
+      if (cameraMode === '1p') {
+        const wp = WEAPONS[currentWeaponIdx];
+        window.CartoonArt.drawWeaponViewmodel(
+          ctx, W, H, wp.id, weaponRecoil, player.walkBob, time, muzzleFlash,
+          player.turboTimer > 0, equipAnim, minigunHeat
+        );
+        if (kickAnim > 0) {
+          window.CartoonArt.drawSpringKick(ctx, W, H, kickAnim);
+        }
       }
     }
 
@@ -4250,6 +4666,32 @@
       miniCtx.restore();
     }
 
+    // 🎢 Glowing Animated Dashed Zipline Routes + Launch/Landing Pins on the Big Map!
+    for (const z of (L.ziplines || [])) {
+      const zx1 = mx(z.x1);
+      const zy1 = my(z.y1);
+      const zx2 = mx(z.x2);
+      const zy2 = my(z.y2);
+      const col = z.color || '#facc15';
+      miniCtx.save();
+      miniCtx.strokeStyle = '#020617';
+      miniCtx.lineWidth = 4.2;
+      miniCtx.beginPath(); miniCtx.moveTo(zx1, zy1); miniCtx.lineTo(zx2, zy2); miniCtx.stroke();
+      miniCtx.strokeStyle = col;
+      miniCtx.lineWidth = 2.2;
+      miniCtx.setLineDash([5, 4]);
+      miniCtx.lineDashOffset = -time * 22;
+      miniCtx.beginPath(); miniCtx.moveTo(zx1, zy1); miniCtx.lineTo(zx2, zy2); miniCtx.stroke();
+      miniCtx.setLineDash([]);
+      // Launch tower bright gold dot + landing pad cyan dot
+      miniCtx.fillStyle = col;
+      miniCtx.strokeStyle = '#020617'; miniCtx.lineWidth = 1.4;
+      miniCtx.beginPath(); miniCtx.arc(zx1, zy1, 4.4 + Math.sin(time * 7) * 0.6, 0, Math.PI * 2); miniCtx.fill(); miniCtx.stroke();
+      miniCtx.fillStyle = '#38bdf8';
+      miniCtx.beginPath(); miniCtx.arc(zx2, zy2, 3.0, 0, Math.PI * 2); miniCtx.fill(); miniCtx.stroke();
+      miniCtx.restore();
+    }
+
     // Iconic Single Sky Lift (Pulsing Cyan/Purple Diamond Badge + ▲ / ▼ arrow!)
     for (const tp of L.teleporters) {
       const tx = mx(tp.x);
@@ -4366,6 +4808,11 @@
       return;
     }
 
+    if (e.code === 'KeyV' && firstPress && (mode === 'playing' || mode === 'paused')) {
+      setCameraMode(cameraMode === '3d' ? '1p' : '3d');
+      return;
+    }
+
     if (mode !== 'playing') return;
 
     if (e.code === 'Space') e.preventDefault();
@@ -4467,6 +4914,30 @@
     });
   });
 
+  document.querySelectorAll('.cam-mode-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      audio.ensureContext();
+      setCameraMode(btn.dataset.cam === '1p' ? '1p' : '3d');
+    });
+  });
+
+  if (btnCam) {
+    btnCam.addEventListener('click', (e) => {
+      e.stopPropagation();
+      e.currentTarget.blur();
+      audio.ensureContext();
+      setCameraMode(cameraMode === '3d' ? '1p' : '3d');
+    });
+  }
+
+  if (btnPauseCam) {
+    btnPauseCam.addEventListener('click', (e) => {
+      e.currentTarget.blur();
+      audio.ensureContext();
+      setCameraMode(cameraMode === '3d' ? '1p' : '3d');
+    });
+  }
+
   document.getElementById('btn-play').addEventListener('click', () => {
     audio.ensureContext();
     score = 0;
@@ -4520,27 +4991,33 @@
   });
 
   document.getElementById('btn-sound').addEventListener('click', (e) => {
+    e.currentTarget.blur();
     const muted = audio.toggleMute();
     e.currentTarget.textContent = muted ? '🔇' : '🔊';
   });
 
-  document.getElementById('btn-map').addEventListener('click', () => {
+  document.getElementById('btn-map').addEventListener('click', (e) => {
+    e.currentTarget.blur();
     minimapFrame.classList.toggle('hidden');
   });
 
-  document.getElementById('btn-hint').addEventListener('click', () => {
+  document.getElementById('btn-hint').addEventListener('click', (e) => {
+    e.currentTarget.blur();
     if (mode !== 'playing') return;
     showMascot(getSmartHint(), 6.0);
   });
 
-  document.getElementById('btn-pause').addEventListener('click', () => togglePause());
+  document.getElementById('btn-pause').addEventListener('click', (e) => {
+    e.currentTarget.blur();
+    togglePause();
+  });
 
   function loop(ts) {
+    requestAnimationFrame(loop);
     const dt = Math.min(0.05, (ts - lastTs) / 1000 || 0.016);
     lastTs = ts;
     update(dt);
     render();
-    requestAnimationFrame(loop);
   }
 
   loadStage(0, true, false);
